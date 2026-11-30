@@ -1,0 +1,6 @@
+{
+  "name": "Kestrel Academy",
+  "description": "An interactive online learning platform with curated courses, custom video player with live captions and timestamped notes, multi-format quizzes, progress analytics, and printable certificates.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
