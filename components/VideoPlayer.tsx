@@ -57,13 +57,17 @@ interface YTPlayerInstance {
 
 interface YTNamespace {
   Player: new (
-    elementId: string,
+    element: string | HTMLElement,
     options: {
+      videoId?: string;
+      width?: string | number;
+      height?: string | number;
+      playerVars?: Record<string, string | number | undefined>;
       events?: {
         onReady?: (event: { target: YTPlayerInstance }) => void;
         onStateChange?: (event: { data: number; target: YTPlayerInstance }) => void;
         onPlaybackRateChange?: (event: { data: number }) => void;
-        onError?: () => void;
+        onError?: (event: { data?: number }) => void;
       };
     }
   ) => YTPlayerInstance;
@@ -133,11 +137,22 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
   ref
 ) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const ytHostRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const scrubberRef = useRef<HTMLDivElement>(null);
   const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
   const ytReadyRef = useRef(false);
   const pendingSeekRef = useRef<{ seconds: number; autoPlay: boolean } | null>(null);
+
+  // Stabilize callback refs so parent state updates never tear down the active YouTube player.
+  const onTimeUpdateRef = useRef(onTimeUpdate);
+  const onPersistPositionRef = useRef(onPersistPosition);
+  useEffect(() => {
+    onTimeUpdateRef.current = onTimeUpdate;
+  }, [onTimeUpdate]);
+  useEffect(() => {
+    onPersistPositionRef.current = onPersistPosition;
+  }, [onPersistPosition]);
 
   const youtubeId = useMemo(() => extractYouTubeId(lesson.videoUrl), [lesson.videoUrl]);
   const isYouTube = Boolean(youtubeId);
@@ -150,31 +165,12 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
     [initialTimeSec, lesson.durationSec]
   );
 
-  // Capture initial start time once per lesson mount so live progress doesn't reload the iframe src.
+  // Capture initial start time once per lesson mount so live progress doesn't reload the iframe.
   const mountStartSecRef = useRef(safeInitialTime);
-  const iframeId = useMemo(
-    () => `kestrel-yt-${lesson.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`,
-    [lesson.id]
-  );
 
-  const youtubeEmbedSrc = useMemo(() => {
-    if (!youtubeId) return '';
-    const params = new URLSearchParams({
-      enablejsapi: '1',
-      rel: '0',
-      modestbranding: '1',
-      playsinline: '1',
-      cc_load_policy: '1',
-    });
-    if (mountStartSecRef.current > 0) {
-      params.set('start', String(mountStartSecRef.current));
-    }
-    if (typeof window !== 'undefined' && window.location.origin.startsWith('http')) {
-      params.set('origin', window.location.origin);
-    }
-    return `https://www.youtube.com/embed/${youtubeId}?${params.toString()}`;
-  }, [youtubeId]);
-
+  const [usePlainEmbedFallback, setUsePlainEmbedFallback] = useState(false);
+  const [fallbackSeekSec, setFallbackSeekSec] = useState(safeInitialTime);
+  const [fallbackAutoPlay, setFallbackAutoPlay] = useState(false);
   const [videoError, setVideoError] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(safeInitialTime);
@@ -182,7 +178,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [volume, setVolume] = useState<number>(0.85);
   const [isMuted, setIsMuted] = useState(false);
-  const [captionsEnabled, setCaptionsEnabled] = useState(true);
+  const [captionsEnabled, setCaptionsEnabled] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [hoverScrub, setHoverScrub] = useState<{ xPct: number; timeSec: number } | null>(null);
   const [hasAppliedInitialSeek, setHasAppliedInitialSeek] = useState(false);
@@ -239,32 +235,88 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
     }
   }, [isYouTube, volume, isMuted]);
 
-  // Attach YouTube IFrame Player API to the mounted iframe
+  const plainYoutubeEmbedSrc = useMemo(() => {
+    if (!youtubeId) return '';
+    const params = new URLSearchParams({
+      rel: '0',
+      modestbranding: '1',
+      playsinline: '1',
+    });
+    if (fallbackSeekSec > 0) {
+      params.set('start', String(Math.floor(fallbackSeekSec)));
+    }
+    if (fallbackAutoPlay) {
+      params.set('autoplay', '1');
+    }
+    return `https://www.youtube.com/embed/${youtubeId}?${params.toString()}`;
+  }, [youtubeId, fallbackSeekSec, fallbackAutoPlay]);
+
+  // Mount YouTube IFrame API cleanly inside a dedicated non-React child node so StrictMode double-mounts never destroy an active iframe.
   useEffect(() => {
-    if (!isYouTube) return;
+    if (!isYouTube || !youtubeId || usePlainEmbedFallback || videoError) return;
+
+    const host = ytHostRef.current;
+    if (!host) return;
 
     let cancelled = false;
     ytReadyRef.current = false;
     ytPlayerRef.current = null;
+    host.innerHTML = '';
+
+    const mountEl = document.createElement('div');
+    mountEl.className = 'w-full h-full';
+    host.appendChild(mountEl);
+
+    // If YT JS API is blocked or fails to load within 3s, automatically switch to direct standard iframe embed.
+    const apiTimeout = window.setTimeout(() => {
+      if (!cancelled && !ytReadyRef.current) {
+        setUsePlainEmbedFallback(true);
+      }
+    }, 3000);
 
     const cleanupApiListener = loadYouTubeIframeApi(() => {
       if (cancelled) return;
       const win = window as WindowWithYT;
       const YT = win.YT;
-      if (!YT?.Player) return;
-
-      const iframeEl = document.getElementById(iframeId);
-      if (!iframeEl) return;
+      if (!YT?.Player) {
+        setUsePlainEmbedFallback(true);
+        return;
+      }
 
       try {
-        const player = new YT.Player(iframeId, {
+        const player = new YT.Player(mountEl, {
+          videoId: youtubeId,
+          width: '100%',
+          height: '100%',
+          playerVars: {
+            rel: 0,
+            modestbranding: 1,
+            playsinline: 1,
+            enablejsapi: 1,
+            ...(mountStartSecRef.current > 0 ? { start: mountStartSecRef.current } : {}),
+          },
           events: {
             onReady: (event) => {
               if (cancelled) return;
+              window.clearTimeout(apiTimeout);
               ytPlayerRef.current = event.target;
               ytReadyRef.current = true;
 
               try {
+                const iframeNode = host.querySelector('iframe');
+                if (iframeNode) {
+                  iframeNode.setAttribute('title', `${courseTitle} — ${lesson.title}`);
+                  iframeNode.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+                  iframeNode.setAttribute(
+                    'allow',
+                    'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share'
+                  );
+                  iframeNode.setAttribute('allowfullscreen', 'true');
+                  iframeNode.style.width = '100%';
+                  iframeNode.style.height = '100%';
+                  iframeNode.style.border = '0';
+                }
+
                 const realDur = event.target.getDuration();
                 if (Number.isFinite(realDur) && realDur > 0) {
                   setDuration(realDur);
@@ -314,18 +366,18 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
                   if (Number.isFinite(t)) {
                     setCurrentTime(t);
                     currentTimeRef.current = t;
-                    onPersistPosition(t);
+                    onPersistPositionRef.current(t);
                   }
                 } catch {
-                  onPersistPosition(currentTimeRef.current);
+                  onPersistPositionRef.current(currentTimeRef.current);
                 }
               } else if (event.data === ENDED) {
                 setIsPlaying(false);
                 const endDur = durationRef.current;
                 setCurrentTime(endDur);
                 currentTimeRef.current = endDur;
-                onTimeUpdate(endDur, endDur);
-                onPersistPosition(endDur);
+                onTimeUpdateRef.current(endDur, endDur);
+                onPersistPositionRef.current(endDur);
               }
             },
             onPlaybackRateChange: (event) => {
@@ -333,8 +385,14 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
                 setPlaybackRate(event.data);
               }
             },
-            onError: () => {
-              if (!cancelled) {
+            onError: (event) => {
+              if (cancelled) return;
+              window.clearTimeout(apiTimeout);
+              const code = event?.data;
+              // Error 153/2/5 often resolves via plain iframe embed without JS API parameters.
+              if (code === 153 || code === 2 || code === 5) {
+                setUsePlainEmbedFallback(true);
+              } else {
                 setVideoError(true);
               }
             },
@@ -342,28 +400,30 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
         });
         ytPlayerRef.current = player;
       } catch {
-        // Native iframe remains functional even if YT wrapper throws
+        setUsePlainEmbedFallback(true);
       }
     });
 
     return () => {
       cancelled = true;
+      window.clearTimeout(apiTimeout);
       cleanupApiListener();
       if (ytPlayerRef.current && typeof ytPlayerRef.current.destroy === 'function') {
         try {
           ytPlayerRef.current.destroy();
         } catch {
-          // Ignore destroy errors on fast route switches
+          // Ignore destroy errors on unmount
         }
       }
       ytPlayerRef.current = null;
       ytReadyRef.current = false;
+      host.innerHTML = '';
     };
-  }, [iframeId, isYouTube, onPersistPosition, onTimeUpdate]);
+  }, [courseTitle, isYouTube, lesson.title, usePlainEmbedFallback, videoError, youtubeId]);
 
   // Poll YouTube player currentTime while playing to drive synced transcript & captions
   useEffect(() => {
-    if (!isYouTube || !isPlaying) return;
+    if (!isYouTube || !isPlaying || usePlainEmbedFallback) return;
 
     const timer = window.setInterval(() => {
       const player = ytPlayerRef.current;
@@ -379,7 +439,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
         if (Number.isFinite(t) && t >= 0) {
           setCurrentTime(t);
           currentTimeRef.current = t;
-          onTimeUpdate(t, effectiveDur);
+          onTimeUpdateRef.current(t, effectiveDur);
         }
       } catch {
         // Ignore polling errors
@@ -387,22 +447,22 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
     }, 250);
 
     return () => window.clearInterval(timer);
-  }, [isPlaying, isYouTube, onTimeUpdate]);
+  }, [isPlaying, isYouTube, usePlainEmbedFallback]);
 
   // Persist resume timestamp every 2s while playing and on unmount
   useEffect(() => {
     if (!isPlaying) return;
     const interval = window.setInterval(() => {
-      onPersistPosition(currentTimeRef.current);
+      onPersistPositionRef.current(currentTimeRef.current);
     }, 2000);
     return () => window.clearInterval(interval);
-  }, [isPlaying, onPersistPosition]);
+  }, [isPlaying]);
 
   useEffect(() => {
     return () => {
-      onPersistPosition(currentTimeRef.current);
+      onPersistPositionRef.current(currentTimeRef.current);
     };
-  }, [lesson.id, onPersistPosition]);
+  }, [lesson.id]);
 
   const seekToTime = useCallback(
     (seconds: number, autoPlay?: boolean) => {
@@ -410,10 +470,15 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
       const clamped = Math.max(0, Math.min(seconds, maxDur));
       setCurrentTime(clamped);
       currentTimeRef.current = clamped;
-      onTimeUpdate(clamped, maxDur);
-      onPersistPosition(clamped);
+      onTimeUpdateRef.current(clamped, maxDur);
+      onPersistPositionRef.current(clamped);
 
       if (isYouTube) {
+        if (usePlainEmbedFallback) {
+          setFallbackSeekSec(Math.floor(clamped));
+          setFallbackAutoPlay(Boolean(autoPlay));
+          return;
+        }
         if (ytPlayerRef.current && ytReadyRef.current) {
           try {
             ytPlayerRef.current.seekTo(clamped, true);
@@ -445,7 +510,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
         }
       }
     },
-    [isYouTube, lesson.durationSec, onPersistPosition, onTimeUpdate]
+    [isYouTube, lesson.durationSec, usePlainEmbedFallback]
   );
 
   useImperativeHandle(
@@ -460,12 +525,16 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
 
   const togglePlay = useCallback(() => {
     if (isYouTube) {
+      if (usePlainEmbedFallback) {
+        setFallbackAutoPlay((prev) => !prev);
+        return;
+      }
       if (ytPlayerRef.current && ytReadyRef.current) {
         try {
           if (isPlayingRef.current) {
             ytPlayerRef.current.pauseVideo();
             setIsPlaying(false);
-            onPersistPosition(currentTimeRef.current);
+            onPersistPositionRef.current(currentTimeRef.current);
           } else {
             ytPlayerRef.current.playVideo();
             setIsPlaying(true);
@@ -499,9 +568,9 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
     } else {
       vid.pause();
       setIsPlaying(false);
-      onPersistPosition(vid.currentTime);
+      onPersistPositionRef.current(vid.currentTime);
     }
-  }, [isYouTube, onPersistPosition]);
+  }, [isYouTube, usePlainEmbedFallback]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -596,19 +665,22 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
             <AlertCircle className="w-8 h-8 text-amber-400" />
             <div className="space-y-1 max-w-md">
               <p className="text-sm font-semibold text-white">
-                Video stream unavailable in embedded preview
+                Video embed blocked by browser or channel settings
               </p>
               <p className="text-xs text-slate-400">
-                Open the lecture directly on YouTube or retry loading the embedded player.
+                Try the direct embed mode or watch this lecture directly on YouTube.
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
-                onClick={() => setVideoError(false)}
+                onClick={() => {
+                  setVideoError(false);
+                  setUsePlainEmbedFallback(true);
+                }}
                 className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white cursor-pointer"
               >
-                Retry Embed
+                Try Direct Embed
               </button>
               <a
                 href={watchOnYouTubeUrl}
@@ -616,21 +688,25 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-medium text-white"
               >
-                <span>Open Lecture Video</span>
+                <span>Open Lecture on YouTube</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
             </div>
           </div>
         ) : isYouTube ? (
-          <iframe
-            id={iframeId}
-            src={youtubeEmbedSrc}
-            title={`${courseTitle} — ${lesson.title}`}
-            className="w-full h-full border-0"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-            referrerPolicy="strict-origin-when-cross-origin"
-            allowFullScreen
-          />
+          usePlainEmbedFallback ? (
+            <iframe
+              key={plainYoutubeEmbedSrc}
+              src={plainYoutubeEmbedSrc}
+              title={`${courseTitle} — ${lesson.title}`}
+              className="w-full h-full border-0"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              referrerPolicy="strict-origin-when-cross-origin"
+              allowFullScreen
+            />
+          ) : (
+            <div ref={ytHostRef} className="w-full h-full" />
+          )
         ) : (
           <div className="w-full h-full relative cursor-pointer" onClick={togglePlay}>
             <video
@@ -663,12 +739,12 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
                   Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : duration;
                 setCurrentTime(vid.currentTime);
                 currentTimeRef.current = vid.currentTime;
-                onTimeUpdate(vid.currentTime, dur);
+                onTimeUpdateRef.current(vid.currentTime, dur);
               }}
               onEnded={() => {
                 setIsPlaying(false);
-                onTimeUpdate(durationRef.current, durationRef.current);
-                onPersistPosition(durationRef.current);
+                onTimeUpdateRef.current(durationRef.current, durationRef.current);
+                onPersistPositionRef.current(durationRef.current);
               }}
               onError={() => setVideoError(true)}
             />
@@ -693,7 +769,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
 
         {!videoError && captionsEnabled && activeCaption && (
           <div
-            className="absolute bottom-3 left-1/2 -translate-x-1/2 max-w-[90%] px-4 py-1.5 rounded-lg bg-slate-950/90 text-white text-xs sm:text-sm font-medium text-center leading-snug pointer-events-none border border-white/10 shadow-md"
+            className="absolute bottom-14 left-1/2 -translate-x-1/2 max-w-[90%] px-4 py-1.5 rounded-lg bg-slate-950/90 text-white text-xs sm:text-sm font-medium text-center leading-snug pointer-events-none border border-white/10 shadow-md"
             role="region"
             aria-live="polite"
             aria-label="Closed captions"
@@ -717,12 +793,13 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
           aria-valuemin={0}
           aria-valuemax={Math.round(duration)}
           aria-valuenow={Math.round(currentTime)}
+          aria-valuetext={`${formatTimecode(currentTime)} of ${formatTimecode(duration)}`}
           tabIndex={0}
           onKeyDown={(e) => {
             if (e.key === 'ArrowLeft') seekToTime(currentTime - 5);
             if (e.key === 'ArrowRight') seekToTime(currentTime + 5);
           }}
-          className="relative h-5 flex items-center cursor-pointer group/scrub"
+          className="relative h-6 flex items-center cursor-pointer group/scrub rounded focus-visible:outline-2 focus-visible:outline-sky-400"
         >
           {hoverScrub && (
             <div
@@ -749,8 +826,9 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
             <button
               type="button"
               onClick={togglePlay}
-              aria-label={isPlaying ? 'Pause' : 'Play'}
-              className="inline-flex items-center justify-center w-9 h-9 rounded-lg hover:bg-slate-800 text-white transition-colors cursor-pointer"
+              aria-label={isPlaying ? 'Pause video' : 'Play video'}
+              title={isPlaying ? 'Pause' : 'Play'}
+              className="inline-flex items-center justify-center w-10 h-10 rounded-lg hover:bg-slate-800 text-white transition-colors cursor-pointer"
             >
               {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
             </button>
@@ -759,22 +837,22 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
               type="button"
               onClick={() => seekToTime(currentTime - 10)}
               aria-label="Skip back 10 seconds"
-              title="Back 10s"
-              className="inline-flex items-center gap-1 px-2 h-9 rounded-lg hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title="Back 10 seconds"
+              className="inline-flex items-center gap-1 px-2.5 h-10 rounded-lg hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>10s</span>
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Back 10s</span>
             </button>
 
             <button
               type="button"
               onClick={() => seekToTime(currentTime + 10)}
               aria-label="Skip forward 10 seconds"
-              title="Forward 10s"
-              className="inline-flex items-center gap-1 px-2 h-9 rounded-lg hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title="Forward 10 seconds"
+              className="inline-flex items-center gap-1 px-2.5 h-10 rounded-lg hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <RotateCw className="w-3.5 h-3.5" />
-              <span>10s</span>
+              <RotateCw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Fwd 10s</span>
             </button>
 
             <span className="ml-1 text-xs font-mono-tabular text-slate-300 whitespace-nowrap shrink-0">
@@ -789,7 +867,8 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
                 type="button"
                 onClick={() => setIsMuted((m) => !m)}
                 aria-label={isMuted || volume === 0 ? 'Unmute audio' : 'Mute audio'}
-                className="inline-flex items-center justify-center w-8 h-8 rounded-lg hover:bg-slate-800 text-slate-200 transition-colors cursor-pointer"
+                title={isMuted || volume === 0 ? 'Unmute' : 'Mute'}
+                className="inline-flex items-center justify-center w-10 h-10 rounded-lg hover:bg-slate-800 text-slate-200 transition-colors cursor-pointer"
               >
                 {isMuted || volume === 0 ? (
                   <VolumeX className="w-4 h-4 text-slate-400" />
@@ -808,7 +887,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
                   setVolume(val);
                   if (val > 0 && isMuted) setIsMuted(false);
                 }}
-                aria-label="Volume"
+                aria-label="Audio volume"
                 className="w-16 accent-sky-500 cursor-pointer"
               />
             </div>
@@ -821,7 +900,8 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
               value={playbackRate}
               onChange={(e) => setPlaybackRate(Number(e.target.value))}
               aria-label="Playback speed"
-              className="h-8 px-2 rounded-lg bg-slate-800 border border-slate-700 text-xs font-mono-tabular text-slate-100 hover:bg-slate-700 transition-colors cursor-pointer"
+              title="Playback speed"
+              className="h-10 px-2.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-mono-tabular text-slate-100 hover:bg-slate-700 transition-colors cursor-pointer"
             >
               {SPEED_OPTIONS.map((rate) => (
                 <option key={rate} value={rate}>
@@ -834,22 +914,36 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
               type="button"
               onClick={() => setCaptionsEnabled((prev) => !prev)}
               aria-pressed={captionsEnabled}
-              aria-label={captionsEnabled ? 'Disable closed captions' : 'Enable closed captions'}
-              className={`inline-flex items-center gap-1 px-2.5 h-8 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              aria-label={captionsEnabled ? 'Turn off captions' : 'Turn on captions'}
+              className={`inline-flex items-center gap-1.5 px-3 h-10 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 captionsEnabled
                   ? 'bg-sky-600 text-white hover:bg-sky-500'
                   : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
               }`}
             >
-              <Captions className="w-3.5 h-3.5" />
-              <span>CC</span>
+              <Captions className="w-4 h-4" aria-hidden="true" />
+              <span>Captions</span>
             </button>
+
+            {isYouTube && (
+              <a
+                href={watchOnYouTubeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Open lecture directly on YouTube"
+                className="inline-flex items-center gap-1.5 px-3 h-10 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 text-xs font-medium transition-colors whitespace-nowrap shrink-0"
+              >
+                <span>YouTube</span>
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+              </a>
+            )}
 
             <button
               type="button"
               onClick={toggleFullscreen}
-              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-              className="inline-flex items-center justify-center w-8 h-8 rounded-lg hover:bg-slate-800 text-slate-200 transition-colors cursor-pointer"
+              aria-label={isFullscreen ? 'Exit full screen' : 'Enter full screen'}
+              title={isFullscreen ? 'Exit full screen' : 'Full screen'}
+              className="inline-flex items-center justify-center w-10 h-10 rounded-lg hover:bg-slate-800 text-slate-200 transition-colors cursor-pointer"
             >
               {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
             </button>

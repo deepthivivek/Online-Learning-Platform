@@ -105,7 +105,9 @@ export type CoverMotif =
   | 'typographic-planes'
   | 'compiler-waves'
   | 'storage-b-tree'
-  | 'vector-embedding';
+  | 'vector-embedding'
+  | 'database-tables'
+  | 'container-cluster';
 
 export interface Course {
   id: string;
@@ -173,6 +175,20 @@ export interface LearnerProfile {
   signedInAt?: string;
 }
 
+export interface LearnerWorkspace {
+  courseProgress: Record<string, CourseProgressRecord>;
+  notes: TimestampedNote[];
+  quizAttempts: QuizAttempt[];
+  studyActivity: Record<string, number>; // YYYY-MM-DD -> count of study events
+}
+
+export interface SavedLearnerSummary {
+  name: string;
+  email: string;
+  track: string;
+  signedInAt?: string;
+}
+
 export interface LearnerState {
   learnerName: string;
   learnerProfile: LearnerProfile;
@@ -180,4 +196,6 @@ export interface LearnerState {
   notes: TimestampedNote[];
   quizAttempts: QuizAttempt[];
   studyActivity: Record<string, number>; // YYYY-MM-DD -> count of study events
+  workspaces?: Record<string, LearnerWorkspace>;
+  savedProfiles?: SavedLearnerSummary[];
 }

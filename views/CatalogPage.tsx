@@ -4,14 +4,19 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
+  Award,
   BookOpen,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  ClipboardCheck,
   Clock,
+  HelpCircle,
+  PlayCircle,
   Search,
   SlidersHorizontal,
   Star,
+  UserCheck,
   X,
 } from 'lucide-react';
 import { COURSES, CURRICULUM_STATS } from '@/data/courses';
@@ -33,7 +38,35 @@ const ALL_LEVELS: ('All' | CourseLevel)[] = ['All', 'Beginner', 'Intermediate', 
 type SortOption = 'popular' | 'rating' | 'newest' | 'duration';
 type BrowseMode = 'paginated' | 'infinite';
 
-const PAGE_SIZE = 6;
+const PAGE_SIZE = 10;
+const GUIDE_STORAGE_KEY = 'kestrel_academy_guide_hidden_v1';
+
+const ORIENTATION_STEPS = [
+  {
+    step: 1,
+    title: 'Pick from 10 Courses',
+    description: 'Browse all 10 top courses across web, AI/ML, algorithms, databases, and cloud.',
+    icon: BookOpen,
+  },
+  {
+    step: 2,
+    title: 'Part 1 & 2: Videos & Notes',
+    description: 'Master every topic with curated YouTube lectures, transcripts, and saved notes.',
+    icon: PlayCircle,
+  },
+  {
+    step: 3,
+    title: 'Part 3: Take Quizzes',
+    description: 'After completing the topics, verify mastery with multi-format course quizzes.',
+    icon: ClipboardCheck,
+  },
+  {
+    step: 4,
+    title: 'Earn Your Certificate',
+    description: 'Finish all topic videos and pass the quiz to unlock your printable certificate.',
+    icon: Award,
+  },
+] as const;
 
 function CourseCardSkeleton() {
   return (
@@ -54,8 +87,18 @@ function CourseCardSkeleton() {
 }
 
 export function CatalogPage() {
-  const { state, getCourseProgress, getContinueLearningCourses, getOverallProgress } =
-    useProgress();
+  const { state, getCourseProgress, getOverallProgress } = useProgress();
+
+  const [guideExpanded, setGuideExpanded] = useState<boolean>(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        return window.localStorage.getItem(GUIDE_STORAGE_KEY) !== 'true';
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    return true;
+  });
 
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -69,6 +112,17 @@ export function CatalogPage() {
   const [isTransitioning, setIsTransitioning] = useState(false);
 
   const sentinelRef = useRef<HTMLDivElement>(null);
+
+  const toggleGuide = (nextExpanded: boolean) => {
+    setGuideExpanded(nextExpanded);
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(GUIDE_STORAGE_KEY, nextExpanded ? 'false' : 'true');
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  };
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -190,14 +244,19 @@ export function CatalogPage() {
     return () => observer.disconnect();
   }, [browseMode, hasMoreInfinite, filteredAndSorted.length]);
 
-  const continueCourses = getContinueLearningCourses();
-  const activeHeroCourse = continueCourses[0];
   const overallProgress = getOverallProgress();
   const hasActiveFilters =
     debouncedSearch.length > 0 ||
     selectedCategories.length > 0 ||
     selectedLevel !== 'All' ||
     minRating > 0;
+
+  const scrollToCourses = () => {
+    const el = document.getElementById('catalog-courses');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
 
   return (
     <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8">
@@ -207,42 +266,46 @@ export function CatalogPage() {
           <div className="space-y-3 max-w-2xl">
             <p className="text-xs font-medium text-sky-700 tracking-wide">
               {state.learnerProfile.isSignedIn
-                ? `${state.learnerProfile.track} · Personalized Curriculum`
-                : 'Structured Engineering & Design Curriculum'}
+                ? `${state.learnerProfile.track} · ${CURRICULUM_STATS.totalCourses} Career Courses`
+                : `${CURRICULUM_STATS.totalCourses} Complete Career Courses · Free Open Access`}
             </p>
             <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 text-balance leading-[1.15]">
-              Master systems architecture, applied AI, and modern interface craft
+              Master 10 complete engineering, data science &amp; AI career courses
             </h1>
             <p className="text-base text-slate-600 leading-relaxed">
-              Self-paced technical courses with custom video playback, synchronized transcripts,
-              timestamped study notes, multi-format quizzes, and printable certificates.
+              Choose a full career path—such as Full Stack Web Developer, Software Developer, Data
+              Scientist, or AI Engineer—and learn across three structured parts: curated YouTube
+              videos, study &amp; timestamped notes, and mastery quizzes to earn your certificate.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 shrink-0">
-            {activeHeroCourse ? (
-              <Link
-                to={`/learn/${activeHeroCourse.course.id}/${activeHeroCourse.summary.resumeLessonId}`}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-              >
-                <span>Resume: {activeHeroCourse.course.title}</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-            ) : (
-              <Link
-                to={`/course/${COURSES[0].id}`}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-              >
-                <span>Start First Course</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-            )}
+            <button
+              type="button"
+              onClick={scrollToCourses}
+              className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span>Browse All {CURRICULUM_STATS.totalCourses} Courses</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
             <Link
               to="/dashboard"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-lg border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
             >
-              <span>View Dashboard ({overallProgress}%)</span>
+              <span>My Progress ({overallProgress}%)</span>
             </Link>
+            {!guideExpanded && (
+              <button
+                type="button"
+                onClick={() => toggleGuide(true)}
+                aria-expanded={false}
+                aria-controls="catalog-orientation-guide"
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-lg border border-sky-200 bg-sky-50/70 text-sky-800 text-xs font-semibold hover:bg-sky-100/80 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <HelpCircle className="w-4 h-4" aria-hidden="true" />
+                <span>How It Works</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -252,51 +315,138 @@ export function CatalogPage() {
             <div className="font-mono-tabular text-2xl font-semibold text-slate-900">
               {CURRICULUM_STATS.totalCourses}
             </div>
-            <div className="text-xs text-slate-500">Technical Courses</div>
+            <div className="text-xs text-slate-500">Complete Career Courses</div>
+          </div>
+          <div className="space-y-1">
+            <div className="font-mono-tabular text-2xl font-semibold text-slate-900">
+              {CURRICULUM_STATS.totalModules}
+            </div>
+            <div className="text-xs text-slate-500">Structured Roadmap Modules</div>
+          </div>
+          <div className="space-y-1">
+            <div className="font-mono-tabular text-2xl font-semibold text-slate-900">
+              {CURRICULUM_STATS.totalHours}+ hrs
+            </div>
+            <div className="text-xs text-slate-500">Full-Length Video Lectures</div>
           </div>
           <div className="space-y-1">
             <div className="font-mono-tabular text-2xl font-semibold text-slate-900">
               {CURRICULUM_STATS.totalLessons}
             </div>
-            <div className="text-xs text-slate-500">Video Lessons &amp; Study Guides</div>
-          </div>
-          <div className="space-y-1">
-            <div className="font-mono-tabular text-2xl font-semibold text-slate-900">
-              {CURRICULUM_STATS.totalTranscriptLines}
-            </div>
-            <div className="text-xs text-slate-500">Synced Transcript Lines</div>
-          </div>
-          <div className="space-y-1">
-            <div className="font-mono-tabular text-2xl font-semibold text-slate-900">
-              {CURRICULUM_STATS.totalQuizQuestions}
-            </div>
-            <div className="text-xs text-slate-500">Quiz Checkpoints</div>
+            <div className="text-xs text-slate-500">Topics with Notes &amp; Quizzes</div>
           </div>
         </div>
       </section>
 
+      {/* Dismissible First-Time Orientation Strip */}
+      {guideExpanded && (
+        <section
+          id="catalog-orientation-guide"
+          aria-label="How Kestrel Academy works"
+          className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-5"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <h2 className="font-display text-base sm:text-lg font-bold text-slate-900">
+                How Kestrel Academy Works — 4 Simple Steps
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600">
+                Follow the four steps below at your own pace. All progress, notes, and quiz scores
+                save automatically in your browser.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => toggleGuide(false)}
+              aria-expanded={true}
+              aria-controls="catalog-orientation-guide"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0 self-start sm:self-center cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Hide Guide</span>
+            </button>
+          </div>
+
+          <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {ORIENTATION_STEPS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <li
+                  key={item.step}
+                  className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-mono-tabular font-bold flex items-center justify-center shrink-0"
+                      aria-hidden="true"
+                    >
+                      {item.step}
+                    </span>
+                    <Icon className="w-4 h-4 text-sky-700 shrink-0" aria-hidden="true" />
+                    <h3 className="font-display text-sm font-bold text-slate-900">
+                      Step {item.step}: {item.title}
+                    </h3>
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed">{item.description}</p>
+                </li>
+              );
+            })}
+          </ol>
+
+          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <span className="text-slate-500 font-medium">Quick Shortcuts:</span>
+            <div className="flex flex-wrap items-center gap-4">
+              <Link
+                to={`/course/${COURSES[0].id}`}
+                className="inline-flex items-center gap-1 min-h-[36px] font-semibold text-sky-700 hover:underline"
+              >
+                <span>Open First Course</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </Link>
+              <Link
+                to="/dashboard"
+                className="inline-flex items-center gap-1 min-h-[36px] font-semibold text-sky-700 hover:underline"
+              >
+                <span>View My Progress</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </Link>
+              <Link
+                to="/login"
+                className="inline-flex items-center gap-1 min-h-[36px] font-semibold text-slate-700 hover:text-slate-900 hover:underline"
+              >
+                <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Switch Learner Profile</span>
+              </Link>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Search, Filter & Browse Mode Toolbar */}
-      <section aria-label="Course filters and sorting" className="space-y-4">
+      <section aria-label="Search and filter courses" className="space-y-4">
         <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
           <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
             <div className="relative flex-1 min-w-0">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search
+                className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
               <input
                 type="search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search by course title, instructor, category, or technical keywords..."
-                aria-label="Search courses"
-                className="w-full h-11 pl-10 pr-9 rounded-lg border border-slate-200 bg-slate-50 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-600/20 focus:border-sky-600 transition-colors"
+                placeholder="Search by course title, instructor, topic, or keyword..."
+                aria-label="Search courses by title, instructor, topic, or keyword"
+                className="w-full h-11 pl-10 pr-10 rounded-lg border border-slate-200 bg-slate-50 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-600/20 focus:border-sky-600 transition-colors"
               />
               {searchInput && (
                 <button
                   type="button"
                   onClick={() => setSearchInput('')}
                   aria-label="Clear search query"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-4 h-4" />
                 </button>
               )}
             </div>
@@ -310,17 +460,20 @@ export function CatalogPage() {
                   setInfiniteCount(PAGE_SIZE);
                   triggerFilterTransition();
                 }}
-                aria-label="Filter by minimum rating"
+                aria-label="Filter by minimum star rating"
                 className="h-11 px-3 rounded-lg border border-slate-200 bg-white text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-600/20 focus:border-sky-600 cursor-pointer"
               >
-                <option value={0}>Any Rating</option>
-                <option value={4.5}>4.5+ Stars</option>
-                <option value={4.8}>4.8+ Stars</option>
-                <option value={4.9}>4.9+ Stars</option>
+                <option value={0}>All Ratings</option>
+                <option value={4.5}>Rated 4.5 Stars &amp; Up</option>
+                <option value={4.8}>Rated 4.8 Stars &amp; Up</option>
+                <option value={4.9}>Rated 4.9 Stars &amp; Up</option>
               </select>
 
               <div className="flex items-center gap-1.5">
-                <SlidersHorizontal className="w-4 h-4 text-slate-400 hidden sm:block" />
+                <SlidersHorizontal
+                  className="w-4 h-4 text-slate-400 hidden sm:block"
+                  aria-hidden="true"
+                />
                 <select
                   value={sortBy}
                   onChange={(e) => {
@@ -333,14 +486,14 @@ export function CatalogPage() {
                 >
                   <option value="popular">Sort: Most Popular</option>
                   <option value="rating">Sort: Highest Rated</option>
-                  <option value="newest">Sort: Newest</option>
-                  <option value="duration">Sort: Duration (Short to Long)</option>
+                  <option value="newest">Sort: Newest First</option>
+                  <option value="duration">Sort: Shortest First</option>
                 </select>
               </div>
 
               <div
                 role="group"
-                aria-label="Catalog pagination mode"
+                aria-label="Choose how courses load"
                 className="inline-flex items-center p-1 rounded-lg bg-slate-100 border border-slate-200"
               >
                 <button
@@ -350,13 +503,14 @@ export function CatalogPage() {
                     setCurrentPage(1);
                     triggerFilterTransition();
                   }}
-                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  aria-pressed={browseMode === 'paginated'}
+                  className={`min-h-[34px] px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     browseMode === 'paginated'
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Paginated
+                  Page Numbers
                 </button>
                 <button
                   type="button"
@@ -365,21 +519,22 @@ export function CatalogPage() {
                     setInfiniteCount(PAGE_SIZE);
                     triggerFilterTransition();
                   }}
-                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  aria-pressed={browseMode === 'infinite'}
+                  className={`min-h-[34px] px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     browseMode === 'infinite'
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Infinite Scroll
+                  Auto-Load More
                 </button>
               </div>
             </div>
           </div>
 
           <div className="pt-3 border-t border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by category">
-              <span className="text-xs font-medium text-slate-500 mr-1">Categories:</span>
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by topic">
+              <span className="text-xs font-medium text-slate-500 mr-1">Topics:</span>
               {ALL_CATEGORIES.map((category) => {
                 const active = selectedCategories.includes(category);
                 return (
@@ -388,7 +543,7 @@ export function CatalogPage() {
                     type="button"
                     onClick={() => toggleCategory(category)}
                     aria-pressed={active}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       active
                         ? 'bg-sky-600 text-white border-sky-600'
                         : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
@@ -401,7 +556,7 @@ export function CatalogPage() {
             </div>
 
             <div
-              className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 self-start md:self-auto"
+              className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-100 self-start md:self-auto"
               role="group"
               aria-label="Filter by difficulty level"
             >
@@ -418,13 +573,13 @@ export function CatalogPage() {
                       triggerFilterTransition();
                     }}
                     aria-pressed={active}
-                    className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`min-h-[34px] px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       active
                         ? 'bg-white text-slate-900 shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    {lvl}
+                    {lvl === 'All' ? 'All Levels' : lvl}
                   </button>
                 );
               })}
@@ -432,15 +587,16 @@ export function CatalogPage() {
           </div>
         </div>
 
-        <div className="flex items-center justify-between text-xs text-slate-500 px-1">
-          <span className="tabular-nums">
-            Showing {visibleCourses.length} of {filteredAndSorted.length} courses
-          </span>
+        <div className="flex items-center justify-between text-xs text-slate-600 px-1">
+          <div role="status" aria-live="polite" className="tabular-nums font-medium">
+            Showing {visibleCourses.length} of {filteredAndSorted.length}{' '}
+            {filteredAndSorted.length === 1 ? 'course' : 'courses'}
+          </div>
           {hasActiveFilters && (
             <button
               type="button"
               onClick={resetAllFilters}
-              className="text-sky-700 font-medium hover:underline cursor-pointer"
+              className="min-h-[36px] px-2 text-sky-700 font-semibold hover:underline cursor-pointer"
             >
               Reset All Filters
             </button>
@@ -449,7 +605,7 @@ export function CatalogPage() {
       </section>
 
       {/* Course Grid (3 cols desktop, 2 tablet, 1 mobile) / Skeletons / Empty State */}
-      <section aria-label="Course catalog results">
+      <section id="catalog-courses" aria-label="All 10 courses catalog">
         {isTransitioning ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {Array.from({ length: Math.min(PAGE_SIZE, Math.max(3, visibleCourses.length)) }).map(
@@ -532,21 +688,31 @@ export function CatalogPage() {
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between text-xs text-slate-500">
                           <span className="inline-flex items-center gap-2 font-mono-tabular">
-                            <span>{totalLessons} lessons</span>
+                            <span>{totalLessons} topics</span>
                             <span className="text-slate-300" aria-hidden="true">·</span>
                             <span className="inline-flex items-center gap-1">
-                              <Clock className="w-3 h-3" />
+                              <Clock className="w-3 h-3" aria-hidden="true" />
                               {formatDurationMinutes(course.durationMinutes)}
                             </span>
                           </span>
                           <span className="inline-flex items-center gap-1 font-mono-tabular font-medium text-slate-700">
                             {progress.isCompleted && (
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                              <CheckCircle2
+                                className="w-3.5 h-3.5 text-emerald-600"
+                                aria-hidden="true"
+                              />
                             )}
-                            {progress.percent}%
+                            {progress.completedLessons}/{totalLessons} ({progress.percent}%)
                           </span>
                         </div>
-                        <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          role="progressbar"
+                          aria-valuenow={progress.percent}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-label={`${course.title} completion: ${progress.percent}%`}
+                          className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden"
+                        >
                           <div
                             className={`h-full rounded-full transition-all ${
                               progress.isCompleted
@@ -562,7 +728,10 @@ export function CatalogPage() {
 
                       <div className="flex items-center justify-between gap-3 pt-1 text-xs text-slate-500">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="w-6 h-6 rounded-full bg-slate-900 text-white text-[10px] font-display font-bold flex items-center justify-center shrink-0">
+                          <span
+                            className="w-6 h-6 rounded-full bg-slate-900 text-white text-[10px] font-display font-bold flex items-center justify-center shrink-0"
+                            aria-hidden="true"
+                          >
                             {course.instructor.initials}
                           </span>
                           <div className="truncate">
@@ -571,23 +740,19 @@ export function CatalogPage() {
                             </span>
                             <span className="mx-1 text-slate-300" aria-hidden="true">·</span>
                             <span className="font-mono-tabular">
-                              {formatNumber(course.enrolledCount)}
+                              {formatNumber(course.enrolledCount)} learners
                             </span>
                           </div>
                         </div>
 
                         <Link
-                          to={`/course/${course.id}`}
-                          className="text-xs font-semibold text-sky-700 hover:text-sky-800 whitespace-nowrap shrink-0 inline-flex items-center gap-1"
+                          to={progress.isCompleted ? `/certificate/${course.id}` : `/course/${course.id}`}
+                          className="min-h-[36px] text-xs font-semibold text-sky-700 hover:text-sky-800 whitespace-nowrap shrink-0 inline-flex items-center gap-1"
                         >
                           <span>
-                            {progress.isCompleted
-                              ? 'Certificate'
-                              : progress.completedLessons > 0
-                                ? 'Continue'
-                                : 'Explore'}
+                            {progress.isCompleted ? 'View Certificate' : 'Open Course'}
                           </span>
-                          <ArrowRight className="w-3.5 h-3.5" />
+                          <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                         </Link>
                       </div>
                     </div>
@@ -601,7 +766,7 @@ export function CatalogPage() {
         {/* Paginated Controls */}
         {browseMode === 'paginated' && filteredAndSorted.length > PAGE_SIZE && (
           <nav
-            aria-label="Course pagination"
+            aria-label="Course catalog pages"
             className="mt-8 flex items-center justify-center gap-2"
           >
             <button
@@ -612,9 +777,9 @@ export function CatalogPage() {
                 triggerFilterTransition();
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="inline-flex items-center gap-1 min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <ChevronLeft className="w-4 h-4" aria-hidden="true" />
               <span>Previous</span>
             </button>
 
@@ -631,6 +796,7 @@ export function CatalogPage() {
                       triggerFilterTransition();
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
+                    aria-label={`Page ${pageNum}`}
                     aria-current={isCurrent ? 'page' : undefined}
                     className={`w-10 h-10 rounded-lg text-sm font-mono-tabular font-medium transition-colors cursor-pointer ${
                       isCurrent
@@ -652,10 +818,10 @@ export function CatalogPage() {
                 triggerFilterTransition();
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="inline-flex items-center gap-1 min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               <span>Next</span>
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-4 h-4" aria-hidden="true" />
             </button>
           </nav>
         )}
@@ -668,9 +834,9 @@ export function CatalogPage() {
               onClick={() =>
                 setInfiniteCount((prev) => Math.min(filteredAndSorted.length, prev + PAGE_SIZE))
               }
-              className="px-5 py-2.5 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+              className="min-h-[44px] px-5 py-2.5 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
             >
-              Load More Courses ({filteredAndSorted.length - infiniteCount} remaining)
+              Show More Courses ({filteredAndSorted.length - infiniteCount} remaining)
             </button>
           </div>
         )}

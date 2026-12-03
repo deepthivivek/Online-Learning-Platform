@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Award,
   CheckCircle2,
   Clock,
   GripVertical,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react';
 import { getCourseById } from '@/data/courses';
 import { useProgress } from '@/context/ProgressContext';
+import { StepBreadcrumb } from '@/components/StepBreadcrumb';
 import { NotFoundCard } from '@/components/NotFoundCard';
 import {
   Course,
@@ -115,7 +117,7 @@ function evaluateQuestion(
 }
 
 function QuizEngineInner({ course, quiz }: { course: Course; quiz: Quiz }) {
-  const { submitQuizAttempt, getBestQuizScore, getQuizAttempts } = useProgress();
+  const { submitQuizAttempt, getBestQuizScore, getQuizAttempts, getCourseProgress } = useProgress();
 
   const [currentIdx, setCurrentIdx] = useState(0);
   const [singleChoices, setSingleChoices] = useState<Record<string, string>>({});
@@ -129,6 +131,7 @@ function QuizEngineInner({ course, quiz }: { course: Course; quiz: Quiz }) {
 
   const [draggedItemId, setDraggedItemId] = useState<string | null>(null);
   const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
+  const [liveAnnouncement, setLiveAnnouncement] = useState('');
 
   const submittedRef = useRef(false);
   const latestAnswersRef = useRef({ singleChoices, multiChoices, orderChoices, secondsRemaining });
@@ -161,6 +164,9 @@ function QuizEngineInner({ course, quiz }: { course: Course; quiz: Quiz }) {
       breakdown,
     });
     setSubmittedAttempt(attempt);
+    setLiveAnnouncement(
+      `Quiz submitted. You scored ${scorePercent} percent, ${correctCount} of ${totalCount} correct.`
+    );
   }, [course.id, quiz, submitQuizAttempt]);
 
   useEffect(() => {
@@ -180,6 +186,7 @@ function QuizEngineInner({ course, quiz }: { course: Course; quiz: Quiz }) {
 
   const bestScore = getBestQuizScore(course.id, quiz.id);
   const pastAttempts = getQuizAttempts(course.id, quiz.id);
+  const courseProgress = getCourseProgress(course.id);
   const currentQuestion = quiz.questions[currentIdx];
   const currentFeedback = currentQuestion ? checkedQuestions[currentQuestion.id] : undefined;
   const isTimerLow = secondsRemaining <= 30;
@@ -202,6 +209,11 @@ function QuizEngineInner({ course, quiz }: { course: Course; quiz: Quiz }) {
       ...prev,
       [currentQuestion.id]: res,
     }));
+    setLiveAnnouncement(
+      res.isCorrect
+        ? 'Correct answer. Read the explanation below.'
+        : 'Incorrect answer. Review the correct answer and explanation below.'
+    );
   };
 
   const toggleMultiOption = (qId: string, optionId: string) => {
@@ -215,8 +227,10 @@ function QuizEngineInner({ course, quiz }: { course: Course; quiz: Quiz }) {
     });
   };
 
-  const moveOrderItem = (qId: string, fromIdx: number, toIdx: number) => {
+  const moveOrderItem = (qId: string, fromIdx: number, toIdx: number, itemLabel?: string) => {
     if (checkedQuestions[qId]) return;
+    const currentList = orderChoices[qId] ?? [];
+    if (toIdx < 0 || toIdx >= currentList.length || fromIdx === toIdx) return;
     setOrderChoices((prev) => {
       const list = [...(prev[qId] ?? [])];
       if (toIdx < 0 || toIdx >= list.length || fromIdx === toIdx) return prev;
@@ -224,25 +238,48 @@ function QuizEngineInner({ course, quiz }: { course: Course; quiz: Quiz }) {
       list.splice(toIdx, 0, moved);
       return { ...prev, [qId]: list };
     });
+    if (itemLabel) {
+      setLiveAnnouncement(
+        `Moved ${itemLabel} to position ${toIdx + 1} of ${currentList.length}.`
+      );
+    }
   };
+
+  const firstLessonId = course.modules[0]?.lessons[0]?.id;
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <div role="status" aria-live="polite" className="sr-only">
+        {liveAnnouncement}
+      </div>
+      {!submittedAttempt && secondsRemaining === 30 && (
+        <div role="alert" className="sr-only">
+          30 seconds remaining in this quiz.
+        </div>
+      )}
+
+      <StepBreadcrumb
+        trail={[
+          { label: 'Browse Courses', to: '/' },
+          { label: course.title, to: `/course/${course.id}` },
+          { label: quiz.title },
+        ]}
+        activeStage={3}
+        stageHint="Answer each question and use Check Answer for instant feedback, or submit when finished."
+        courseId={course.id}
+        firstLessonId={firstLessonId}
+        quizId={quiz.id}
+      />
+
       <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
-          <Link
-            to={`/course/${course.id}`}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-700 hover:text-sky-800"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to {course.title}</span>
-          </Link>
+          <p className="text-xs font-medium text-sky-700">{course.title}</p>
           <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
             {quiz.title}
           </h1>
           <p className="text-xs text-slate-500">
-            Passing threshold: {quiz.passingScorePercent}%
-            {bestScore !== null && ` · Best persisted score: ${bestScore}%`}
+            Score needed to pass: {quiz.passingScorePercent}%
+            {bestScore !== null && ` · Your best score: ${bestScore}%`}
           </p>
         </div>
 
@@ -307,6 +344,15 @@ function QuizEngineInner({ course, quiz }: { course: Course; quiz: Quiz }) {
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
+                {courseProgress.isCompleted && (
+                  <Link
+                    to={`/certificate/${course.id}`}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors"
+                  >
+                    <Award className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>View Certificate</span>
+                  </Link>
+                )}
                 <button
                   type="button"
                   onClick={handleRetake}
@@ -322,6 +368,15 @@ function QuizEngineInner({ course, quiz }: { course: Course; quiz: Quiz }) {
                   <span>Return to Course</span>
                 </Link>
               </div>
+              {submittedAttempt.passed && !courseProgress.isCompleted && (
+                <p className="text-xs text-slate-600">
+                  Finish the remaining{' '}
+                  <span className="font-mono-tabular font-semibold text-slate-900">
+                    {courseProgress.totalLessons - courseProgress.completedLessons}
+                  </span>{' '}
+                  video topic(s) to unlock your Certificate.
+                </p>
+              )}
             </div>
           </div>
 
@@ -418,7 +473,7 @@ function QuizEngineInner({ course, quiz }: { course: Course; quiz: Quiz }) {
               <span className="text-xs font-mono-tabular font-medium text-slate-600">
                 Question {currentIdx + 1} of {quiz.questions.length}
               </span>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1" role="navigation" aria-label="Question selector">
                 {quiz.questions.map((q, idx) => {
                   const checked = checkedQuestions[q.id];
                   return (
@@ -426,17 +481,22 @@ function QuizEngineInner({ course, quiz }: { course: Course; quiz: Quiz }) {
                       key={q.id}
                       type="button"
                       onClick={() => setCurrentIdx(idx)}
-                      aria-label={`Jump to question ${idx + 1}`}
-                      className={`h-2.5 rounded-full transition-all cursor-pointer ${
-                        idx === currentIdx
-                          ? 'w-8 bg-slate-900'
-                          : checked
-                            ? checked.isCorrect
-                              ? 'w-4 bg-emerald-500'
-                              : 'w-4 bg-rose-500'
-                            : 'w-4 bg-slate-200 hover:bg-slate-300'
-                      }`}
-                    />
+                      aria-label={`Question ${idx + 1} of ${quiz.questions.length}`}
+                      aria-current={idx === currentIdx ? 'step' : undefined}
+                      className="min-h-[36px] px-1 flex items-center cursor-pointer rounded"
+                    >
+                      <span
+                        className={`h-2.5 rounded-full transition-all block ${
+                          idx === currentIdx
+                            ? 'w-8 bg-slate-900'
+                            : checked
+                              ? checked.isCorrect
+                                ? 'w-4 bg-emerald-500'
+                                : 'w-4 bg-rose-500'
+                              : 'w-4 bg-slate-200 hover:bg-slate-300'
+                        }`}
+                      />
+                    </button>
                   );
                 })}
               </div>
@@ -446,10 +506,10 @@ function QuizEngineInner({ course, quiz }: { course: Course; quiz: Quiz }) {
               <div className="space-y-2">
                 <div className="text-xs font-medium text-sky-700">
                   {currentQuestion.type === 'multiple-choice'
-                    ? 'Multiple Choice · Select one option'
+                    ? 'Multiple Choice · Choose one answer'
                     : currentQuestion.type === 'multi-select'
-                      ? 'Multi-Select · Select all that apply'
-                      : 'Ordering · Drag items or use Up / Down buttons'}
+                      ? 'Multi-Select · Check all answers that apply'
+                      : 'Order Steps · Drag items or use the Move Up and Move Down buttons'}
                 </div>
                 <h2 className="font-display text-lg sm:text-xl font-bold text-slate-900 leading-snug">
                   {currentQuestion.prompt}
@@ -583,7 +643,8 @@ function QuizEngineInner({ course, quiz }: { course: Course; quiz: Quiz }) {
                             if (locked || !draggedItemId) return;
                             const fromIdx = arr.indexOf(draggedItemId);
                             if (fromIdx !== -1) {
-                              moveOrderItem(currentQuestion.id, fromIdx, idx);
+                              const draggedObj = currentQuestion.items.find((i) => i.id === draggedItemId);
+                              moveOrderItem(currentQuestion.id, fromIdx, idx, draggedObj?.text);
                             }
                             setDraggedItemId(null);
                             setDropTargetIndex(null);
@@ -603,7 +664,7 @@ function QuizEngineInner({ course, quiz }: { course: Course; quiz: Quiz }) {
                           } ${locked ? '' : 'cursor-grab active:cursor-grabbing'}`}
                         >
                           <div className="flex items-center gap-3 min-w-0">
-                            <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />
+                            <GripVertical className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
                             <span className="font-mono-tabular text-xs font-semibold text-slate-500 w-5 shrink-0">
                               {idx + 1}.
                             </span>
@@ -611,24 +672,30 @@ function QuizEngineInner({ course, quiz }: { course: Course; quiz: Quiz }) {
                           </div>
 
                           {!locked && (
-                            <div className="flex items-center gap-1 shrink-0">
+                            <div className="flex items-center gap-1.5 shrink-0">
                               <button
                                 type="button"
                                 disabled={idx === 0}
-                                onClick={() => moveOrderItem(currentQuestion.id, idx, idx - 1)}
+                                onClick={() =>
+                                  moveOrderItem(currentQuestion.id, idx, idx - 1, itemObj.text)
+                                }
                                 aria-label={`Move "${itemObj.text}" up`}
-                                className="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                                title="Move up"
+                                className="w-10 h-10 rounded-lg border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                               >
-                                <ArrowUp className="w-3.5 h-3.5" />
+                                <ArrowUp className="w-4 h-4" />
                               </button>
                               <button
                                 type="button"
                                 disabled={idx === arr.length - 1}
-                                onClick={() => moveOrderItem(currentQuestion.id, idx, idx + 1)}
+                                onClick={() =>
+                                  moveOrderItem(currentQuestion.id, idx, idx + 1, itemObj.text)
+                                }
                                 aria-label={`Move "${itemObj.text}" down`}
-                                className="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                                title="Move down"
+                                className="w-10 h-10 rounded-lg border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                               >
-                                <ArrowDown className="w-3.5 h-3.5" />
+                                <ArrowDown className="w-4 h-4" />
                               </button>
                             </div>
                           )}

@@ -15,6 +15,7 @@ import { COURSES } from '@/data/courses';
 import { CourseCategory } from '@/types/lms';
 import { useProgress } from '@/context/ProgressContext';
 import { CourseArtwork } from '@/components/CourseArtwork';
+import { StepBreadcrumb } from '@/components/StepBreadcrumb';
 
 const CATEGORIES: { name: CourseCategory; color: string }[] = [
   { name: 'Web Development', color: '#0284C7' },
@@ -43,7 +44,14 @@ function CompletionRing({
   const offset = circumference - (safePercent / 100) * circumference;
 
   return (
-    <div className="flex flex-col items-center text-center gap-2">
+    <div
+      role="progressbar"
+      aria-valuenow={safePercent}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-label={`${label}: ${safePercent}% complete`}
+      className="flex flex-col items-center text-center gap-2"
+    >
       <div className="relative" style={{ width: size, height: size }}>
         <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
           <circle
@@ -101,14 +109,21 @@ export function DashboardPage() {
   };
 
   return (
-    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-10">
+    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8">
+      <StepBreadcrumb
+        trail={[
+          { label: 'Browse Courses', to: '/' },
+          { label: 'My Progress' },
+        ]}
+      />
+
       {/* Dashboard Header */}
       <section className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-slate-200">
         <div className="space-y-1.5">
           <p className="text-xs font-medium text-sky-700">
             {state.learnerProfile.isSignedIn
-              ? `Learner Progress Overview · ${state.learnerProfile.track}`
-              : 'Guest Session · Sign in to personalize your track'}
+              ? `My Learning Progress · ${state.learnerProfile.track}`
+              : 'Guest Session · Sign in to save under your own name'}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
             {state.learnerProfile.isSignedIn
@@ -117,32 +132,32 @@ export function DashboardPage() {
           </h1>
           <p className="text-sm text-slate-600">
             {state.learnerProfile.isSignedIn && state.learnerProfile.email
-              ? `Signed in as ${state.learnerProfile.email} · Track active lessons, category mastery, study streaks, and earned certificates.`
-              : 'Track your active lessons, category mastery, study streaks, and earned certificates.'}
+              ? `Signed in as ${state.learnerProfile.email} · View your active lessons, topic progress, daily study activity, and earned certificates.`
+              : 'View your active lessons, topic progress, daily study activity, and earned certificates.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <Link
             to="/login"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
           >
             <span>{state.learnerProfile.isSignedIn ? 'Switch Learner' : 'Sign In'}</span>
           </Link>
           <button
             type="button"
             onClick={() => handleDemoCompleteAndView(demoTargetCourse.id)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Award className="w-4 h-4 text-sky-700" />
-            <span>Demo: Complete Course / Unlock Certificate</span>
+            <Award className="w-4 h-4 text-sky-700" aria-hidden="true" />
+            <span>Demo: Unlock Sample Certificate</span>
           </button>
           <Link
             to="/"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
           >
-            <span>Browse Catalog</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <span>Browse Courses</span>
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </Link>
         </div>
       </section>
@@ -209,7 +224,14 @@ export function DashboardPage() {
                   </div>
 
                   <div className="space-y-3">
-                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div
+                      role="progressbar"
+                      aria-valuenow={summary.percent}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-label={`${course.title} completion: ${summary.percent}%`}
+                      className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden"
+                    >
                       <div
                         className="h-full bg-sky-600 rounded-full"
                         style={{ width: `${summary.percent}%` }}
@@ -219,17 +241,17 @@ export function DashboardPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <Link
                         to={`/learn/${course.id}/${summary.resumeLessonId}`}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
                       >
-                        <Play className="w-3.5 h-3.5" />
-                        <span>Resume</span>
+                        <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Resume Lesson</span>
                       </Link>
                       <button
                         type="button"
                         onClick={() => completeCourseForDemo(course.id)}
-                        className="text-xs font-medium text-sky-700 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                        className="min-h-[36px] px-2 text-xs font-medium text-sky-700 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        Complete for Demo
+                        Mark Complete (Demo)
                       </button>
                     </div>
                   </div>
@@ -244,16 +266,16 @@ export function DashboardPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* Completion Rings */}
         <section
-          aria-label="Completion rings"
+          aria-label="Progress by topic"
           className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between gap-6"
         >
           <div className="flex items-center justify-between">
             <div>
               <h2 className="font-display text-lg font-bold text-slate-900">
-                Curriculum Completion Rings
+                Progress by Topic
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Overall platform mastery and progress by discipline
+                Overall completion and progress in each subject area
               </p>
             </div>
             <span className="font-mono-tabular text-xs font-semibold text-slate-600">
@@ -290,10 +312,10 @@ export function DashboardPage() {
           <div className="flex items-start justify-between gap-4">
             <div>
               <h2 className="font-display text-lg font-bold text-slate-900">
-                35-Day Study Streak
+                Daily Study Streak (Last 35 Days)
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Recorded automatically on lesson completions and quiz submissions
+                Updates automatically whenever you finish a lesson or quiz
               </p>
             </div>
             <div className="inline-flex items-center gap-1.5 text-amber-700 font-mono-tabular text-sm font-bold shrink-0">

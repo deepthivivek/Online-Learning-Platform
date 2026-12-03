@@ -8,18 +8,22 @@ import {
   CourseProgressRecord,
   LearnerProfile,
   LearnerState,
+  LearnerWorkspace,
   QuizAttempt,
+  SavedLearnerSummary,
   TimestampedNote,
 } from '@/types/lms';
 import { getRelativeDateKey, toDateKey } from '@/utils/format';
 
-export const STORAGE_KEY = 'kestrel_academy_v3';
+export const STORAGE_KEY = 'kestrel_academy_v5';
 const LEGACY_STORAGE_KEYS = [
   'kestrel_lms_state_v1',
   'kestrel_lms_state_v2',
   'kestrel_lms_state_v3',
   'kestrel_academy_v1',
   'kestrel_academy_v2',
+  'kestrel_academy_v3',
+  'kestrel_academy_v4',
 ];
 
 export const LEARNER_TRACKS = [
@@ -64,19 +68,245 @@ export const DEMO_LEARNER_PROFILES: {
   },
 ];
 
-function createSeedState(): LearnerState {
-  const activity: Record<string, number> = {};
-  for (let i = 0; i < 5; i++) {
-    activity[getRelativeDateKey(i)] = i === 0 ? 3 : i === 2 ? 2 : 1;
-  }
-  activity[getRelativeDateKey(9)] = 2;
-  activity[getRelativeDateKey(10)] = 1;
-  activity[getRelativeDateKey(14)] = 3;
-  activity[getRelativeDateKey(19)] = 1;
-  activity[getRelativeDateKey(24)] = 2;
+function emptyWorkspace(): LearnerWorkspace {
+  return {
+    courseProgress: {},
+    notes: [],
+    quizAttempts: [],
+    studyActivity: {},
+  };
+}
 
+function getWorkspaceKey(profile: Pick<LearnerProfile, 'isSignedIn' | 'email' | 'name'>): string {
+  if (!profile.isSignedIn) return 'guest';
+  const email = profile.email.trim().toLowerCase();
+  if (email) return email;
+  const name = profile.name.trim().toLowerCase();
+  return name ? `local:${name}` : 'guest';
+}
+
+function createSeedWorkspaces(nowIso: string, yesterdayIso: string): Record<string, LearnerWorkspace> {
+  const alexActivity: Record<string, number> = {};
+  for (let i = 0; i < 5; i++) {
+    alexActivity[getRelativeDateKey(i)] = i === 0 ? 3 : i === 2 ? 2 : 1;
+  }
+  alexActivity[getRelativeDateKey(9)] = 2;
+  alexActivity[getRelativeDateKey(10)] = 1;
+  alexActivity[getRelativeDateKey(14)] = 3;
+  alexActivity[getRelativeDateKey(19)] = 1;
+  alexActivity[getRelativeDateKey(24)] = 2;
+
+  const mayaActivity: Record<string, number> = {
+    [getRelativeDateKey(0)]: 2,
+    [getRelativeDateKey(1)]: 2,
+    [getRelativeDateKey(2)]: 1,
+    [getRelativeDateKey(3)]: 3,
+  };
+
+  const samiraActivity: Record<string, number> = {
+    [getRelativeDateKey(0)]: 2,
+    [getRelativeDateKey(1)]: 1,
+    [getRelativeDateKey(2)]: 2,
+  };
+
+  return {
+    'alex.rivera@kestrel.dev': {
+      courseProgress: {
+        'full-stack-developer': {
+          completedLessonIds: [
+            'fs-html-semantics',
+            'fs-css-responsive',
+            'fs-javascript-core',
+          ],
+          lessonPositionsSec: {
+            'fs-html-semantics': 1240,
+            'fs-typescript-safety': 480,
+          },
+          lastLessonId: 'fs-typescript-safety',
+        },
+        'ui-ux-designer': {
+          completedLessonIds: ['ux-figma-foundations'],
+          lessonPositionsSec: {
+            'ux-web-design-figma': 320,
+          },
+          lastLessonId: 'ux-web-design-figma',
+        },
+      },
+      notes: [
+        {
+          id: 'note-seed-1',
+          courseId: 'full-stack-developer',
+          lessonId: 'fs-html-semantics',
+          timestampSec: 600,
+          text: 'Landmark rule: keep one <main> region per view and pair every input with an explicit <label for>.',
+          updatedAt: yesterdayIso,
+        },
+        {
+          id: 'note-seed-2',
+          courseId: 'full-stack-developer',
+          lessonId: 'fs-css-responsive',
+          timestampSec: 950,
+          text: 'Use repeat(auto-fit, minmax(min(100%, 280px), 1fr)) so course grids never trigger horizontal scrollbars.',
+          updatedAt: nowIso,
+        },
+        {
+          id: 'note-seed-3',
+          courseId: 'full-stack-developer',
+          lessonId: 'fs-typescript-safety',
+          timestampSec: 480,
+          text: 'Keep discriminated union return types `{ ok: true, value } | { ok: false, error }` across API handlers.',
+          updatedAt: nowIso,
+        },
+      ],
+      quizAttempts: [
+        {
+          id: 'attempt-seed-1',
+          courseId: 'ui-ux-designer',
+          quizId: 'quiz-uiux-designer',
+          scorePercent: 80,
+          correctCount: 4,
+          totalCount: 5,
+          passed: true,
+          timeTakenSec: 108,
+          completedAt: yesterdayIso,
+          breakdown: [
+            {
+              questionId: 'q-ux-1',
+              prompt:
+                'Why should countdown timers and dashboard metrics use `font-variant-numeric: tabular-nums`?',
+              type: 'multiple-choice',
+              isCorrect: true,
+              userAnswerSummary:
+                'It assigns uniform horizontal width to digits 0–9 so live-updating values do not jitter horizontally',
+              correctAnswerSummary:
+                'It assigns uniform horizontal width to digits 0–9 so live-updating values do not jitter horizontally',
+              explanation:
+                'Tabular figures give every digit an identical horizontal cell width, preventing adjacent icons or labels from shifting left and right each second.',
+            },
+            {
+              questionId: 'q-ux-2',
+              type: 'multi-select',
+              prompt:
+                'Which practices meet WCAG 2.1 AA accessibility standards for keyboard and low-vision users? (Select all that apply)',
+              isCorrect: true,
+              userAnswerSummary:
+                'Pairing semantic red/green states with explicit icons and text labels; Using `:focus-visible` rings instead of stripping outlines with `outline: none`; Maintaining at least 4.5:1 contrast for normal body text and 44px mobile touch targets',
+              correctAnswerSummary:
+                'Pairing semantic red/green states with explicit icons and text labels; Using `:focus-visible` rings instead of stripping outlines with `outline: none`; Maintaining at least 4.5:1 contrast for normal body text and 44px mobile touch targets',
+              explanation:
+                'Dual-coded status cues, visible keyboard focus indicators, and >=4.5:1 contrast/44px touch targets are WCAG pillars; bare color dots fail non-color-perception requirements.',
+            },
+            {
+              questionId: 'q-ux-3',
+              prompt:
+                'Order the 60-30-10 color budget from largest visual area to smallest focal accent:',
+              type: 'drag-to-order',
+              isCorrect: false,
+              userAnswerSummary:
+                '30% Structural surfaces, card backdrops, and hairline borders → 60% Dominant neutral canvas background → 10% High-intent focal accents on primary actions and active states',
+              correctAnswerSummary:
+                '60% Dominant neutral canvas background → 30% Structural surfaces, card backdrops, and hairline borders → 10% High-intent focal accents on primary actions and active states',
+              explanation:
+                '60% neutral canvas establishes calm reading space, 30% structural surfaces group information, and 10% accent concentrates attention on primary actions.',
+            },
+            {
+              questionId: 'q-ux-4',
+              prompt:
+                'An outer card has `border-radius: 16px` and `padding: 8px`. What inner `border-radius` creates concentric visual geometry for a nested banner?',
+              type: 'multiple-choice',
+              isCorrect: true,
+              userAnswerSummary: '8px (r_outer - padding)',
+              correctAnswerSummary: '8px (r_outer - padding)',
+              explanation:
+                'Concentric curves satisfy `r_inner = r_outer - padding` (`16px - 8px = 8px`), avoiding uneven corner gaps.',
+            },
+            {
+              questionId: 'q-ux-5',
+              prompt:
+                'Why must fluid CSS `clamp()` font sizes mix `rem` with `vw` (e.g., `1rem + 2vw`) instead of pure `vw`?',
+              type: 'multiple-choice',
+              isCorrect: true,
+              userAnswerSummary:
+                'Pure `vw` ignores user browser text-zoom preferences; adding `rem` keeps zoom accessible',
+              correctAnswerSummary:
+                'Pure `vw` ignores user browser text-zoom preferences; adding `rem` keeps zoom accessible',
+              explanation:
+                'Including a `rem`-scaled component preserves browser zoom responsiveness for low-vision readers.',
+            },
+          ],
+        },
+      ],
+      studyActivity: alexActivity,
+    },
+    'maya.lin@kestrel.dev': {
+      courseProgress: {
+        'ai-engineer': {
+          completedLessonIds: ['ai-pytorch-core', 'ai-backprop-math'],
+          lessonPositionsSec: {
+            'ai-attention-mech': 420,
+          },
+          lastLessonId: 'ai-attention-mech',
+        },
+        'data-scientist': {
+          completedLessonIds: ['ds-python-basics'],
+          lessonPositionsSec: {
+            'ds-numpy-pandas': 610,
+          },
+          lastLessonId: 'ds-numpy-pandas',
+        },
+      },
+      notes: [
+        {
+          id: 'note-maya-1',
+          courseId: 'ai-engineer',
+          lessonId: 'ai-attention-mech',
+          timestampSec: 420,
+          text: 'Always scale dot-product attention scores by 1 / sqrt(d_k) before softmax to keep gradients stable.',
+          updatedAt: nowIso,
+        },
+      ],
+      quizAttempts: [],
+      studyActivity: mayaActivity,
+    },
+    'samira.hassan@kestrel.dev': {
+      courseProgress: {
+        'backend-engineer': {
+          completedLessonIds: ['be-node-express', 'be-fastapi-microservices'],
+          lessonPositionsSec: {
+            'be-redis-caching': 290,
+          },
+          lastLessonId: 'be-redis-caching',
+        },
+        'algorithms-dsa-mastery': {
+          completedLessonIds: ['dsa-python-complete'],
+          lessonPositionsSec: {
+            'dsa-adt-foundations': 180,
+          },
+          lastLessonId: 'dsa-adt-foundations',
+        },
+      },
+      notes: [
+        {
+          id: 'note-samira-1',
+          courseId: 'backend-engineer',
+          lessonId: 'be-redis-caching',
+          timestampSec: 290,
+          text: 'Pair Redis TTL jitter with single-flight locking to prevent cache stampedes on cold keys.',
+          updatedAt: nowIso,
+        },
+      ],
+      quizAttempts: [],
+      studyActivity: samiraActivity,
+    },
+    guest: emptyWorkspace(),
+  };
+}
+
+function createSeedState(): LearnerState {
   const nowIso = new Date().toISOString();
   const yesterdayIso = new Date(Date.now() - 86400000).toISOString();
+  const workspaces = createSeedWorkspaces(nowIso, yesterdayIso);
+  const alexWorkspace = workspaces['alex.rivera@kestrel.dev'];
 
   return {
     learnerName: 'Alex Rivera',
@@ -87,131 +317,91 @@ function createSeedState(): LearnerState {
       isSignedIn: true,
       signedInAt: nowIso,
     },
-    courseProgress: {
-      'react-nextjs-architecture': {
-        completedLessonIds: [
-          'lesson-rsc-tree',
-          'lesson-streaming-suspense',
-          'lesson-optimistic-ui',
-        ],
-        lessonPositionsSec: {
-          'lesson-rsc-tree': 48,
-          'lesson-url-state': 6,
-        },
-        lastLessonId: 'lesson-url-state',
-      },
-      'design-systems-typography': {
-        completedLessonIds: ['lesson-type-scale'],
-        lessonPositionsSec: {
-          'lesson-a11y-contrast': 5,
-        },
-        lastLessonId: 'lesson-a11y-contrast',
-      },
-    },
-    notes: [
-      {
-        id: 'note-seed-1',
-        courseId: 'react-nextjs-architecture',
-        lessonId: 'lesson-rsc-tree',
-        timestampSec: 16,
-        text: 'Boundary rule: only put "use client" on leaf controls (inputs, drawers, toggles). Top-level layouts pull imported helpers into the browser bundle.',
-        updatedAt: yesterdayIso,
-      },
-      {
-        id: 'note-seed-2',
-        courseId: 'react-nextjs-architecture',
-        lessonId: 'lesson-rsc-tree',
-        timestampSec: 48,
-        text: 'Slot pattern: pass <FacetList /> as `children` into a Client wrapper so JSX renders on the server first; add `import "server-only"` on DB helpers.',
-        updatedAt: nowIso,
-      },
-      {
-        id: 'note-seed-3',
-        courseId: 'react-nextjs-architecture',
-        lessonId: 'lesson-url-state',
-        timestampSec: 4,
-        text: 'Catalog bug prevention: always reset currentPage = 1 inside the same transition that updates search or category filters.',
-        updatedAt: nowIso,
-      },
-    ],
-    quizAttempts: [
-      {
-        id: 'attempt-seed-1',
-        courseId: 'design-systems-typography',
-        quizId: 'quiz-design-systems',
-        scorePercent: 80,
-        correctCount: 4,
-        totalCount: 5,
-        passed: true,
-        timeTakenSec: 108,
-        completedAt: yesterdayIso,
-        breakdown: [
-          {
-            questionId: 'q-ui-1',
-            prompt:
-              'Why should countdown timers and dashboard metrics use `font-variant-numeric: tabular-nums`?',
-            type: 'multiple-choice',
-            isCorrect: true,
-            userAnswerSummary:
-              'It assigns uniform horizontal width to digits 0–9 so live-updating values do not jitter horizontally',
-            correctAnswerSummary:
-              'It assigns uniform horizontal width to digits 0–9 so live-updating values do not jitter horizontally',
-            explanation:
-              'Tabular figures give every digit an identical horizontal cell width, preventing adjacent icons or labels from shifting left and right each second.',
-          },
-          {
-            questionId: 'q-ui-2',
-            type: 'multi-select',
-            prompt:
-              'Which practices meet WCAG 2.1 AA accessibility standards for keyboard and low-vision users? (Select all that apply)',
-            isCorrect: true,
-            userAnswerSummary:
-              'Pairing semantic red/green states with explicit icons and text labels; Using `:focus-visible` rings instead of stripping outlines with `outline: none`; Maintaining at least 4.5:1 contrast for normal body text and 44px mobile touch targets',
-            correctAnswerSummary:
-              'Pairing semantic red/green states with explicit icons and text labels; Using `:focus-visible` rings instead of stripping outlines with `outline: none`; Maintaining at least 4.5:1 contrast for normal body text and 44px mobile touch targets',
-            explanation:
-              'Dual-coded status cues, visible keyboard focus indicators, and >=4.5:1 contrast/44px touch targets are WCAG pillars; bare color dots fail non-color-perception requirements.',
-          },
-          {
-            questionId: 'q-ui-3',
-            prompt:
-              'Order the 60-30-10 color budget from largest visual area to smallest focal accent:',
-            type: 'drag-to-order',
-            isCorrect: false,
-            userAnswerSummary:
-              '30% Structural surfaces, card backdrops, and hairline borders → 60% Dominant neutral canvas background → 10% High-intent focal accents on primary actions and active states',
-            correctAnswerSummary:
-              '60% Dominant neutral canvas background → 30% Structural surfaces, card backdrops, and hairline borders → 10% High-intent focal accents on primary actions and active states',
-            explanation:
-              '60% neutral canvas establishes calm reading space, 30% structural surfaces group information, and 10% accent concentrates attention on primary actions.',
-          },
-          {
-            questionId: 'q-ui-4',
-            prompt:
-              'An outer card has `border-radius: 16px` and `padding: 8px`. What inner `border-radius` creates concentric visual geometry for a nested banner?',
-            type: 'multiple-choice',
-            isCorrect: true,
-            userAnswerSummary: '8px (r_outer - padding)',
-            correctAnswerSummary: '8px (r_outer - padding)',
-            explanation:
-              'Concentric curves satisfy `r_inner = r_outer - padding` (`16px - 8px = 8px`), avoiding uneven corner gaps.',
-          },
-          {
-            questionId: 'q-ui-5',
-            prompt:
-              'Which CSS properties animate purely on the GPU compositor without triggering layout or paint recalculations?',
-            type: 'multiple-choice',
-            isCorrect: true,
-            userAnswerSummary: 'transform and opacity',
-            correctAnswerSummary: 'transform and opacity',
-            explanation:
-              'Animating `transform` and `opacity` skips layout reflow and paint stages, keeping UI transitions at 60fps.',
-          },
-        ],
-      },
-    ],
-    studyActivity: activity,
+    courseProgress: alexWorkspace.courseProgress,
+    notes: alexWorkspace.notes,
+    quizAttempts: alexWorkspace.quizAttempts,
+    studyActivity: alexWorkspace.studyActivity,
+    workspaces,
+    savedProfiles: DEMO_LEARNER_PROFILES.map((d) => ({
+      name: d.name,
+      email: d.email,
+      track: d.track,
+      signedInAt: nowIso,
+    })),
   };
+}
+
+function sanitizeWorkspace(rawWs: unknown): LearnerWorkspace {
+  if (!rawWs || typeof rawWs !== 'object') return emptyWorkspace();
+  const obj = rawWs as Record<string, unknown>;
+
+  const courseProgress: Record<string, CourseProgressRecord> = {};
+  if (obj.courseProgress && typeof obj.courseProgress === 'object') {
+    for (const [cid, val] of Object.entries(obj.courseProgress as Record<string, unknown>)) {
+      if (!val || typeof val !== 'object') continue;
+      const rec = val as Record<string, unknown>;
+      const completedLessonIds = Array.isArray(rec.completedLessonIds)
+        ? rec.completedLessonIds.filter((id): id is string => typeof id === 'string')
+        : [];
+      const lessonPositionsSec: Record<string, number> = {};
+      if (rec.lessonPositionsSec && typeof rec.lessonPositionsSec === 'object') {
+        for (const [lid, sec] of Object.entries(
+          rec.lessonPositionsSec as Record<string, unknown>
+        )) {
+          if (typeof sec === 'number' && Number.isFinite(sec) && sec >= 0) {
+            lessonPositionsSec[lid] = sec;
+          }
+        }
+      }
+      courseProgress[cid] = {
+        completedLessonIds,
+        lessonPositionsSec,
+        lastLessonId: typeof rec.lastLessonId === 'string' ? rec.lastLessonId : undefined,
+        completedAt: typeof rec.completedAt === 'string' ? rec.completedAt : undefined,
+      };
+    }
+  }
+
+  const notes: TimestampedNote[] = Array.isArray(obj.notes)
+    ? obj.notes.filter((n): n is TimestampedNote => {
+        if (!n || typeof n !== 'object') return false;
+        const item = n as Record<string, unknown>;
+        return (
+          typeof item.id === 'string' &&
+          typeof item.courseId === 'string' &&
+          typeof item.lessonId === 'string' &&
+          typeof item.timestampSec === 'number' &&
+          Number.isFinite(item.timestampSec) &&
+          typeof item.text === 'string' &&
+          typeof item.updatedAt === 'string'
+        );
+      })
+    : [];
+
+  const quizAttempts: QuizAttempt[] = Array.isArray(obj.quizAttempts)
+    ? obj.quizAttempts.filter((a): a is QuizAttempt => {
+        if (!a || typeof a !== 'object') return false;
+        const item = a as Record<string, unknown>;
+        return (
+          typeof item.id === 'string' &&
+          typeof item.courseId === 'string' &&
+          typeof item.quizId === 'string' &&
+          typeof item.scorePercent === 'number' &&
+          Array.isArray(item.breakdown)
+        );
+      })
+    : [];
+
+  const studyActivity: Record<string, number> = {};
+  if (obj.studyActivity && typeof obj.studyActivity === 'object') {
+    for (const [k, v] of Object.entries(obj.studyActivity as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        studyActivity[k] = v;
+      }
+    }
+  }
+
+  return { courseProgress, notes, quizAttempts, studyActivity };
 }
 
 function sanitizeLearnerState(raw: unknown): LearnerState {
@@ -255,80 +445,53 @@ function sanitizeLearnerState(raw: unknown): LearnerState {
     };
 
     const learnerName = learnerProfile.name;
+    const activeWorkspace = sanitizeWorkspace(obj);
+    const activeKey = getWorkspaceKey(learnerProfile);
 
-    const courseProgress: Record<string, CourseProgressRecord> = {};
-    if (obj.courseProgress && typeof obj.courseProgress === 'object') {
-      for (const [cid, val] of Object.entries(obj.courseProgress as Record<string, unknown>)) {
-        if (!val || typeof val !== 'object') continue;
-        const rec = val as Record<string, unknown>;
-        const completedLessonIds = Array.isArray(rec.completedLessonIds)
-          ? rec.completedLessonIds.filter((id): id is string => typeof id === 'string')
-          : [];
-        const lessonPositionsSec: Record<string, number> = {};
-        if (rec.lessonPositionsSec && typeof rec.lessonPositionsSec === 'object') {
-          for (const [lid, sec] of Object.entries(
-            rec.lessonPositionsSec as Record<string, unknown>
-          )) {
-            if (typeof sec === 'number' && Number.isFinite(sec) && sec >= 0) {
-              lessonPositionsSec[lid] = sec;
-            }
-          }
-        }
-        courseProgress[cid] = {
-          completedLessonIds,
-          lessonPositionsSec,
-          lastLessonId: typeof rec.lastLessonId === 'string' ? rec.lastLessonId : undefined,
-          completedAt: typeof rec.completedAt === 'string' ? rec.completedAt : undefined,
-        };
+    const workspaces: Record<string, LearnerWorkspace> = {
+      ...(fallback.workspaces ?? {}),
+    };
+    if (obj.workspaces && typeof obj.workspaces === 'object') {
+      for (const [key, ws] of Object.entries(obj.workspaces as Record<string, unknown>)) {
+        workspaces[key] = sanitizeWorkspace(ws);
       }
     }
+    workspaces[activeKey] = activeWorkspace;
 
-    const notes: TimestampedNote[] = Array.isArray(obj.notes)
-      ? obj.notes.filter((n): n is TimestampedNote => {
-          if (!n || typeof n !== 'object') return false;
-          const item = n as Record<string, unknown>;
+    const savedProfiles: SavedLearnerSummary[] = Array.isArray(obj.savedProfiles)
+      ? obj.savedProfiles.filter((item): item is SavedLearnerSummary => {
+          if (!item || typeof item !== 'object') return false;
+          const p = item as Record<string, unknown>;
           return (
-            typeof item.id === 'string' &&
-            typeof item.courseId === 'string' &&
-            typeof item.lessonId === 'string' &&
-            typeof item.timestampSec === 'number' &&
-            Number.isFinite(item.timestampSec) &&
-            typeof item.text === 'string' &&
-            typeof item.updatedAt === 'string'
+            typeof p.name === 'string' &&
+            p.name.trim().length > 0 &&
+            typeof p.email === 'string' &&
+            typeof p.track === 'string'
           );
         })
-      : [];
+      : [...(fallback.savedProfiles ?? [])];
 
-    const quizAttempts: QuizAttempt[] = Array.isArray(obj.quizAttempts)
-      ? obj.quizAttempts.filter((a): a is QuizAttempt => {
-          if (!a || typeof a !== 'object') return false;
-          const item = a as Record<string, unknown>;
-          return (
-            typeof item.id === 'string' &&
-            typeof item.courseId === 'string' &&
-            typeof item.quizId === 'string' &&
-            typeof item.scorePercent === 'number' &&
-            Array.isArray(item.breakdown)
-          );
-        })
-      : [];
-
-    const studyActivity: Record<string, number> = {};
-    if (obj.studyActivity && typeof obj.studyActivity === 'object') {
-      for (const [k, v] of Object.entries(obj.studyActivity as Record<string, unknown>)) {
-        if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
-          studyActivity[k] = v;
-        }
+    if (learnerProfile.isSignedIn && learnerProfile.email) {
+      const lower = learnerProfile.email.toLowerCase();
+      if (!savedProfiles.some((p) => p.email.toLowerCase() === lower)) {
+        savedProfiles.push({
+          name: learnerProfile.name,
+          email: learnerProfile.email,
+          track: learnerProfile.track,
+          signedInAt: learnerProfile.signedInAt,
+        });
       }
     }
 
     return {
       learnerName,
       learnerProfile,
-      courseProgress,
-      notes,
-      quizAttempts,
-      studyActivity,
+      courseProgress: activeWorkspace.courseProgress,
+      notes: activeWorkspace.notes,
+      quizAttempts: activeWorkspace.quizAttempts,
+      studyActivity: activeWorkspace.studyActivity,
+      workspaces,
+      savedProfiles,
     };
   } catch {
     return fallback;
@@ -419,7 +582,21 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
 
   const persist = useCallback((updater: (prev: LearnerState) => LearnerState) => {
     setState((prev) => {
-      const next = updater(prev);
+      const updated = updater(prev);
+      if (updated === prev) return prev;
+      const activeKey = getWorkspaceKey(updated.learnerProfile);
+      const next: LearnerState = {
+        ...updated,
+        workspaces: {
+          ...(updated.workspaces ?? {}),
+          [activeKey]: {
+            courseProgress: updated.courseProgress,
+            notes: updated.notes,
+            quizAttempts: updated.quizAttempts,
+            studyActivity: updated.studyActivity,
+          },
+        },
+      };
       if (typeof window !== 'undefined') {
         try {
           window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
@@ -698,35 +875,97 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
 
   const signInLearner = useCallback(
     (profile: { name: string; email: string; track: string }) => {
-      const cleanName = profile.name.trim() || 'Alex Rivera';
+      const cleanName = profile.name.trim() || 'Learner';
       const cleanEmail = profile.email.trim();
       const cleanTrack = profile.track.trim() || 'Software Engineering Track';
-      persist((prev) => ({
-        ...prev,
-        learnerName: cleanName,
-        learnerProfile: {
+      const signedInAt = new Date().toISOString();
+
+      persist((prev) => {
+        const prevKey = getWorkspaceKey(prev.learnerProfile);
+        const allWorkspaces: Record<string, LearnerWorkspace> = {
+          ...(prev.workspaces ?? {}),
+          [prevKey]: {
+            courseProgress: prev.courseProgress,
+            notes: prev.notes,
+            quizAttempts: prev.quizAttempts,
+            studyActivity: prev.studyActivity,
+          },
+        };
+
+        const nextProfile: LearnerProfile = {
           name: cleanName,
           email: cleanEmail,
           track: cleanTrack,
           isSignedIn: true,
-          signedInAt: new Date().toISOString(),
-        },
-      }));
+          signedInAt,
+        };
+        const nextKey = getWorkspaceKey(nextProfile);
+        const targetWorkspace = allWorkspaces[nextKey] ?? emptyWorkspace();
+
+        const existingSaved = prev.savedProfiles ?? [];
+        const lowerEmail = cleanEmail.toLowerCase();
+        const nextSaved = [
+          {
+            name: cleanName,
+            email: cleanEmail,
+            track: cleanTrack,
+            signedInAt,
+          },
+          ...existingSaved.filter((p) => p.email.toLowerCase() !== lowerEmail),
+        ];
+
+        return {
+          ...prev,
+          learnerName: cleanName,
+          learnerProfile: nextProfile,
+          courseProgress: targetWorkspace.courseProgress,
+          notes: targetWorkspace.notes,
+          quizAttempts: targetWorkspace.quizAttempts,
+          studyActivity: targetWorkspace.studyActivity,
+          workspaces: {
+            ...allWorkspaces,
+            [nextKey]: targetWorkspace,
+          },
+          savedProfiles: nextSaved,
+        };
+      });
     },
     [persist]
   );
 
   const signOutLearner = useCallback(() => {
-    persist((prev) => ({
-      ...prev,
-      learnerName: 'Guest Learner',
-      learnerProfile: {
-        name: 'Guest Learner',
-        email: '',
-        track: 'General Curriculum',
-        isSignedIn: false,
-      },
-    }));
+    persist((prev) => {
+      const prevKey = getWorkspaceKey(prev.learnerProfile);
+      const allWorkspaces: Record<string, LearnerWorkspace> = {
+        ...(prev.workspaces ?? {}),
+        [prevKey]: {
+          courseProgress: prev.courseProgress,
+          notes: prev.notes,
+          quizAttempts: prev.quizAttempts,
+          studyActivity: prev.studyActivity,
+        },
+      };
+      const guestWorkspace = allWorkspaces.guest ?? emptyWorkspace();
+
+      return {
+        ...prev,
+        learnerName: 'Guest Learner',
+        learnerProfile: {
+          name: 'Guest Learner',
+          email: '',
+          track: 'General Curriculum',
+          isSignedIn: false,
+        },
+        courseProgress: guestWorkspace.courseProgress,
+        notes: guestWorkspace.notes,
+        quizAttempts: guestWorkspace.quizAttempts,
+        studyActivity: guestWorkspace.studyActivity,
+        workspaces: {
+          ...allWorkspaces,
+          guest: guestWorkspace,
+        },
+      };
+    });
   }, [persist]);
 
   const resetDemoData = useCallback(() => {
@@ -770,7 +1009,9 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
 
       const percent =
         totalLessons > 0 ? Math.round((completedLessons / totalLessons) * 100) : 0;
-      const isCompleted = totalLessons > 0 && completedLessons === totalLessons;
+      const allLessonsDone = totalLessons > 0 && completedLessons === totalLessons;
+      const allQuizzesDone = totalQuizzes === 0 || passedQuizzes >= totalQuizzes;
+      const isCompleted = allLessonsDone && allQuizzesDone;
 
       const nextIncomplete = allLessons.find((l) => !completedSet.has(l.id));
       const lastLesson = record?.lastLessonId

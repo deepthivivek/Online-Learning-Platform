@@ -1,10 +1,19 @@
 'use client';
 
-import React, { useSyncExternalStore } from 'react';
+import React, { useEffect, useSyncExternalStore } from 'react';
 import { AppRouter } from '@/components/AppRouter';
 
 function emptySubscribe() {
   return () => {};
+}
+
+function normalizeDirectPathToHash() {
+  if (typeof window === 'undefined') return;
+  const { pathname, search, hash } = window.location;
+  if (pathname !== '/' && (!hash || hash === '#')) {
+    const cleanPath = pathname.startsWith('/') ? pathname : `/${pathname}`;
+    window.history.replaceState(null, '', `/#${cleanPath}${search || ''}`);
+  }
 }
 
 export function ClientAppLoader() {
@@ -13,6 +22,14 @@ export function ClientAppLoader() {
     () => true,
     () => false
   );
+
+  if (mounted) {
+    normalizeDirectPathToHash();
+  }
+
+  useEffect(() => {
+    normalizeDirectPathToHash();
+  }, []);
 
   if (!mounted) {
     return (

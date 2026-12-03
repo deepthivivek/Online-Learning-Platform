@@ -224,6 +224,52 @@ export function CourseArtwork({
             <line x1="224" y1="138" x2="234" y2="138" stroke={accent} strokeWidth="2" />
           </g>
         )}
+
+        {motif === 'database-tables' && (
+          <g fill="none" stroke="rgba(255,255,255,0.36)" strokeWidth="1.2">
+            <rect x="40" y="34" width="102" height="112" rx="5" fill="rgba(255,255,255,0.07)" />
+            <line x1="40" y1="58" x2="142" y2="58" stroke={accent} strokeWidth="1.8" />
+            <line x1="54" y1="76" x2="128" y2="76" stroke="rgba(255,255,255,0.45)" />
+            <line x1="54" y1="96" x2="116" y2="96" stroke="rgba(255,255,255,0.32)" />
+            <line x1="54" y1="116" x2="124" y2="116" stroke="rgba(255,255,255,0.32)" />
+            <rect x="178" y="42" width="102" height="96" rx="5" fill="rgba(15,23,42,0.38)" stroke={accent} />
+            <line x1="178" y1="66" x2="280" y2="66" stroke="rgba(255,255,255,0.4)" />
+            <line x1="192" y1="84" x2="262" y2="84" stroke="rgba(255,255,255,0.4)" />
+            <line x1="192" y1="104" x2="248" y2="104" stroke="rgba(255,255,255,0.3)" />
+            <path d="M 142 84 C 160 84, 160 84, 178 84" stroke={accent} strokeWidth="2" />
+            <circle cx="142" cy="84" r="3.5" fill="#ffffff" />
+            <circle cx="178" cy="84" r="3.5" fill={accent} />
+          </g>
+        )}
+
+        {motif === 'container-cluster' && (
+          <g fill="none">
+            <rect x="38" y="30" width="244" height="120" rx="8" stroke="rgba(255,255,255,0.28)" strokeDasharray="5 4" />
+            {[
+              [56, 48],
+              [132, 48],
+              [208, 48],
+              [94, 98],
+              [174, 98],
+            ].map(([x, y], idx) => (
+              <g key={idx}>
+                <rect
+                  x={x}
+                  y={y}
+                  width="56"
+                  height="36"
+                  rx="4"
+                  fill="rgba(255,255,255,0.09)"
+                  stroke={idx % 2 === 0 ? accent : 'rgba(255,255,255,0.45)'}
+                  strokeWidth="1.4"
+                />
+                <circle cx={x + 12} cy={y + 12} r="3" fill={idx % 2 === 0 ? accent : '#ffffff'} />
+                <line x1={x + 22} y1={y + 12} x2={x + 44} y2={y + 12} stroke="rgba(255,255,255,0.5)" strokeWidth="1.6" />
+                <line x1={x + 10} y1={y + 24} x2={x + 46} y2={y + 24} stroke="rgba(255,255,255,0.28)" strokeWidth="1.4" />
+              </g>
+            ))}
+          </g>
+        )}
       </svg>
     </div>
   );

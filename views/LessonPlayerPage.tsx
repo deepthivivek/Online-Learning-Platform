@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -19,6 +19,7 @@ import {
 import { getAllLessonsForCourse, getCourseById } from '@/data/courses';
 import { useProgress } from '@/context/ProgressContext';
 import { VideoPlayer, VideoPlayerHandle } from '@/components/VideoPlayer';
+import { StepBreadcrumb } from '@/components/StepBreadcrumb';
 import { NotFoundCard } from '@/components/NotFoundCard';
 import { Course, Lesson } from '@/types/lms';
 import { formatTimecode } from '@/utils/format';
@@ -61,6 +62,7 @@ function LessonPlayerInner({
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
   const [copiedSnippetIdx, setCopiedSnippetIdx] = useState<number | null>(null);
+  const [liveAnnouncement, setLiveAnnouncement] = useState('');
   const copyResetTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -86,6 +88,7 @@ function LessonPlayerInner({
         document.body.removeChild(ta);
       }
       setCopiedSnippetIdx(idx);
+      setLiveAnnouncement('Code example copied to clipboard.');
       if (copyResetTimerRef.current) window.clearTimeout(copyResetTimerRef.current);
       copyResetTimerRef.current = window.setTimeout(() => setCopiedSnippetIdx(null), 1800);
     } catch {
@@ -153,6 +156,7 @@ function LessonPlayerInner({
     e.preventDefault();
     if (!noteInput.trim()) return;
     addNote(course.id, lesson.id, liveTimeSec, noteInput);
+    setLiveAnnouncement(`Saved note at ${formatTimecode(liveTimeSec)}.`);
     setNoteInput('');
     setActiveTab('notes');
   };
@@ -160,35 +164,53 @@ function LessonPlayerInner({
   const handleSaveEdit = (noteId: string) => {
     if (!editingText.trim()) return;
     updateNote(noteId, editingText);
+    setLiveAnnouncement('Updated saved note.');
     setEditingNoteId(null);
     setEditingText('');
   };
 
   return (
     <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+      <div role="status" aria-live="polite" className="sr-only">
+        {liveAnnouncement}
+      </div>
+
+      <StepBreadcrumb
+        trail={[
+          { label: 'Browse Courses', to: '/' },
+          { label: course.title, to: `/course/${course.id}` },
+          { label: `Lesson ${lessonIndex + 1} of ${allLessons.length}` },
+        ]}
+        activeStage={2}
+        stageHint="Watch the video lesson, click any transcript line to jump to that moment, and save timestamped notes."
+        courseId={course.id}
+        firstLessonId={allLessons[0]?.id}
+        quizId={firstQuiz?.id}
+      />
+
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200">
         <div className="space-y-1 min-w-0">
-          <Link
-            to={`/course/${course.id}`}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-700 hover:text-sky-800 transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>{course.title}</span>
-          </Link>
+          <p className="text-xs font-medium text-sky-700">{lesson.moduleTitle}</p>
           <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-900 truncate">
             {lesson.title}
           </h1>
           <p className="text-xs text-slate-500 font-mono-tabular">
-            {lesson.moduleTitle} · Lesson {lessonIndex + 1} of {allLessons.length} · {lesson.transcript.length} Transcript Lines · {lesson.objectives.length} Objectives · {lesson.conceptNotes.length} Technical Notes
+            Lesson {lessonIndex + 1} of {allLessons.length} · {lesson.transcript.length} transcript lines · {lesson.objectives.length} learning goals
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            onClick={() => toggleLessonComplete(course.id, lesson.id)}
+            onClick={() => {
+              const nextState = !completed;
+              toggleLessonComplete(course.id, lesson.id);
+              setLiveAnnouncement(
+                nextState ? 'Lesson marked as complete.' : 'Lesson marked as incomplete.'
+              );
+            }}
             aria-pressed={completed}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               completed
                 ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
                 : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-50'
@@ -196,12 +218,12 @@ function LessonPlayerInner({
           >
             {completed ? (
               <>
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" aria-hidden="true" />
                 <span>Completed</span>
               </>
             ) : (
               <>
-                <Circle className="w-4 h-4 text-slate-400" />
+                <Circle className="w-4 h-4 text-slate-400" aria-hidden="true" />
                 <span>Mark as Complete</span>
               </>
             )}
@@ -210,27 +232,27 @@ function LessonPlayerInner({
           {prevLesson && (
             <Link
               to={`/learn/${course.id}/${prevLesson.id}`}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Previous</span>
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Previous Lesson</span>
             </Link>
           )}
 
           {nextLesson ? (
             <Link
               to={`/learn/${course.id}/${nextLesson.id}`}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
             >
               <span>Next Lesson</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
           ) : firstQuiz ? (
             <Link
               to={`/quiz/${course.id}/${firstQuiz.id}`}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-600 text-white text-xs font-medium hover:bg-sky-700 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg bg-sky-600 text-white text-xs font-medium hover:bg-sky-700 transition-colors whitespace-nowrap shrink-0"
             >
-              <ClipboardCheck className="w-3.5 h-3.5" />
+              <ClipboardCheck className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Take Course Quiz</span>
             </Link>
           ) : null}
@@ -410,30 +432,38 @@ function LessonPlayerInner({
         </div>
 
         <aside className="lg:col-span-4 bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col lg:h-[620px]">
-          <div className="p-2 border-b border-slate-200 bg-slate-50 grid grid-cols-2 gap-1.5">
+          <div
+            role="tablist"
+            aria-label="Lesson study tools"
+            className="p-2 border-b border-slate-200 bg-slate-50 grid grid-cols-2 gap-1.5"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'transcript'}
               onClick={() => setActiveTab('transcript')}
-              className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              className={`min-h-[40px] py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                 activeTab === 'transcript'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <FileText className="w-3.5 h-3.5" />
+              <FileText className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Transcript ({lesson.transcript.length})</span>
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'notes'}
               onClick={() => setActiveTab('notes')}
-              className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              className={`min-h-[40px] py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                 activeTab === 'notes'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <MessageSquarePlus className="w-3.5 h-3.5" />
-              <span>Notes ({notes.length})</span>
+              <MessageSquarePlus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>My Notes ({notes.length})</span>
             </button>
           </div>
 
@@ -505,10 +535,11 @@ function LessonPlayerInner({
                         <button
                           type="button"
                           onClick={() => playerRef.current?.seekTo(note.timestampSec, true)}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-100 text-sky-800 hover:bg-sky-200 text-xs font-mono-tabular font-semibold transition-colors cursor-pointer"
+                          aria-label={`Jump video to ${formatTimecode(note.timestampSec)}`}
+                          className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 rounded bg-sky-100 text-sky-800 hover:bg-sky-200 text-xs font-mono-tabular font-semibold transition-colors cursor-pointer"
                           title="Jump video to this moment"
                         >
-                          <span>{formatTimecode(note.timestampSec)}</span>
+                          <span>Jump to {formatTimecode(note.timestampSec)}</span>
                         </button>
 
                         {!isEditing && (
@@ -520,15 +551,18 @@ function LessonPlayerInner({
                                 setEditingText(note.text);
                               }}
                               aria-label="Edit note"
-                              className="p-1.5 rounded text-slate-400 hover:text-slate-700 hover:bg-white transition-colors cursor-pointer"
+                              className="w-9 h-9 rounded flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-white transition-colors cursor-pointer"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
                             <button
                               type="button"
-                              onClick={() => deleteNote(note.id)}
+                              onClick={() => {
+                                deleteNote(note.id);
+                                setLiveAnnouncement('Deleted saved note.');
+                              }}
                               aria-label="Delete note"
-                              className="p-1.5 rounded text-slate-400 hover:text-rose-600 hover:bg-white transition-colors cursor-pointer"
+                              className="w-9 h-9 rounded flex items-center justify-center text-slate-500 hover:text-rose-700 hover:bg-white transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -584,6 +618,7 @@ function LessonPlayerInner({
 
 export function LessonPlayerPage() {
   const { courseId, lessonId } = useParams<{ courseId: string; lessonId: string }>();
+  const [searchParams] = useSearchParams();
   const course = getCourseById(courseId);
   const { getVideoPosition } = useProgress();
 
@@ -605,11 +640,15 @@ export function LessonPlayerPage() {
     );
   }
 
-  const initialPos = getVideoPosition(course.id, lesson.id);
+  const timeParam = Number(searchParams.get('t'));
+  const savedPos = getVideoPosition(course.id, lesson.id);
+  const initialPos = Number.isFinite(timeParam) && timeParam >= 0 && searchParams.has('t')
+    ? timeParam
+    : savedPos;
 
   return (
     <LessonPlayerInner
-      key={`${course.id}::${lesson.id}`}
+      key={`${course.id}::${lesson.id}::${searchParams.get('t') ?? ''}`}
       course={course}
       lesson={lesson}
       allLessons={allLessons}

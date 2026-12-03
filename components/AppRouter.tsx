@@ -13,19 +13,78 @@ import { CertificatePage } from '@/views/CertificatePage';
 import { LoginPage } from '@/views/LoginPage';
 import { NotFoundCard } from '@/components/NotFoundCard';
 
-function ScrollToTopOnRoute() {
+import { COURSES } from '@/data/courses';
+
+function resolveRouteTitle(pathname: string): string {
+  if (pathname === '/') {
+    return 'Browse Courses · Kestrel Academy';
+  }
+  if (pathname === '/dashboard') {
+    return 'My Progress · Kestrel Academy';
+  }
+  if (pathname === '/login') {
+    return 'Learner Profile & Sign In · Kestrel Academy';
+  }
+  if (pathname.startsWith('/course/')) {
+    const courseId = pathname.split('/')[2];
+    const course = COURSES.find((c) => c.id === courseId);
+    return course
+      ? `${course.title} · Course Overview · Kestrel Academy`
+      : 'Course Overview · Kestrel Academy';
+  }
+  if (pathname.startsWith('/learn/')) {
+    const parts = pathname.split('/');
+    const courseId = parts[2];
+    const lessonId = parts[3];
+    const course = COURSES.find((c) => c.id === courseId);
+    const lesson = course?.modules.flatMap((m) => m.lessons).find((l) => l.id === lessonId);
+    if (course && lesson) {
+      return `${lesson.title} · ${course.title} · Kestrel Academy`;
+    }
+    return 'Lesson Player · Kestrel Academy';
+  }
+  if (pathname.startsWith('/quiz/')) {
+    const parts = pathname.split('/');
+    const courseId = parts[2];
+    const quizId = parts[3];
+    const course = COURSES.find((c) => c.id === courseId);
+    const quiz = course?.quizzes.find((q) => q.id === quizId);
+    if (course && quiz) {
+      return `${quiz.title} · ${course.title} · Kestrel Academy`;
+    }
+    return 'Course Quiz · Kestrel Academy';
+  }
+  if (pathname.startsWith('/certificate/')) {
+    const courseId = pathname.split('/')[2];
+    const course = COURSES.find((c) => c.id === courseId);
+    return course
+      ? `Certificate: ${course.title} · Kestrel Academy`
+      : 'Certificate · Kestrel Academy';
+  }
+  return 'Page Not Found · Kestrel Academy';
+}
+
+function RouteManager() {
   const { pathname } = useLocation();
+  const pageTitle = resolveRouteTitle(pathname);
+
   useEffect(() => {
+    document.title = pageTitle;
     window.scrollTo(0, 0);
-  }, [pathname]);
-  return null;
+  }, [pathname, pageTitle]);
+
+  return (
+    <div role="status" aria-live="polite" className="sr-only">
+      Navigated to {pageTitle}
+    </div>
+  );
 }
 
 export function AppRouter() {
   return (
     <ProgressProvider>
       <HashRouter>
-        <ScrollToTopOnRoute />
+        <RouteManager />
         <Layout>
           <Routes>
             <Route path="/" element={<CatalogPage />} />
