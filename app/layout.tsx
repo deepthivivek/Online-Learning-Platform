@@ -45,9 +45,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
-      className={`${plusJakarta.variable} ${dmSans.variable} ${ibmPlexMono.variable}`}
+      className={`${plusJakarta.variable} ${dmSans.variable} ${ibmPlexMono.variable} scroll-smooth motion-reduce:scroll-auto bg-slate-50 text-slate-900 font-sans`}
     >
-      <body className="min-h-screen bg-slate-50 text-slate-900 antialiased" suppressHydrationWarning>
+      <body
+        className="min-h-screen bg-slate-50 text-slate-900 font-sans antialiased print:bg-white print:m-0 print:p-0"
+        suppressHydrationWarning
+      >
         {children}
       </body>
     </html>

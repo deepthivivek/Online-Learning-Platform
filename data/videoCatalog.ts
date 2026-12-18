@@ -230,7 +230,7 @@ function normalizeQuiz(quiz: Quiz): Quiz {
       Number.isFinite(quiz.timeLimitSec) && quiz.timeLimitSec >= 60 ? quiz.timeLimitSec : 240,
     passingScorePercent:
       Number.isFinite(quiz.passingScorePercent) && quiz.passingScorePercent > 0
-        ? quiz.passingScorePercent
+        ? Math.min(100, Math.max(1, Math.round(quiz.passingScorePercent)))
         : 70,
     questions: Array.isArray(quiz.questions) ? quiz.questions.map(normalizeQuestion) : [],
   };
@@ -257,7 +257,9 @@ export function normalizeCourse(course: Course): Course {
 
   return {
     ...course,
-    rating: Number.isFinite(course.rating) ? course.rating : 4.8,
+    rating: Number.isFinite(course.rating)
+      ? Math.min(5, Math.max(0, Number(course.rating.toFixed(1))))
+      : 4.8,
     enrolledCount: Number.isFinite(course.enrolledCount) ? course.enrolledCount : 15000,
     durationMinutes:
       computedTotalMinutes > 0

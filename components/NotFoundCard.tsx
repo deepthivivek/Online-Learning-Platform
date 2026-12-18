@@ -27,7 +27,7 @@ export function NotFoundCard({
         <p className="text-sm text-slate-600 leading-relaxed mb-6">{description}</p>
         <Link
           to={backTo}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>{backLabel}</span>

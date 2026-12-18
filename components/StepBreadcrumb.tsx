@@ -2,14 +2,7 @@
 
 import React from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Award,
-  BookOpen,
-  Check,
-  ChevronRight,
-  ClipboardCheck,
-  PlayCircle,
-} from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 
 export interface BreadcrumbItem {
   label: string;
@@ -27,42 +20,16 @@ interface StepBreadcrumbProps {
   quizId?: string;
 }
 
-const LEARNING_STAGES: {
-  step: LearningStage;
-  title: string;
-  shortDesc: string;
-  icon: React.ComponentType<{ className?: string }>;
-}[] = [
-  {
-    step: 1,
-    title: 'Pick a Course',
-    shortDesc: 'Review syllabus',
-    icon: BookOpen,
-  },
-  {
-    step: 2,
-    title: 'Watch & Take Notes',
-    shortDesc: 'Video + transcript',
-    icon: PlayCircle,
-  },
-  {
-    step: 3,
-    title: 'Pass the Quiz',
-    shortDesc: 'Check understanding',
-    icon: ClipboardCheck,
-  },
-  {
-    step: 4,
-    title: 'Earn Certificate',
-    shortDesc: 'Save or print',
-    icon: Award,
-  },
+const LEARNING_STAGES: { step: LearningStage; label: string }[] = [
+  { step: 1, label: 'Course' },
+  { step: 2, label: 'Watch & Notes' },
+  { step: 3, label: 'Quiz' },
+  { step: 4, label: 'Certificate' },
 ];
 
 export function StepBreadcrumb({
   trail,
   activeStage,
-  stageHint,
   courseId,
   firstLessonId,
   quizId,
@@ -84,31 +51,30 @@ export function StepBreadcrumb({
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl px-4 py-3.5 sm:px-5 space-y-3">
-      {/* Trail Navigation */}
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-sm">
-        <ol className="flex flex-wrap items-center gap-1">
+    <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 py-1">
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-sm min-w-0">
+        <ol className="flex flex-wrap items-center gap-1 min-w-0">
           {trail.map((item, idx) => {
             const isLast = idx === trail.length - 1;
             return (
               <li key={`${item.label}-${idx}`} className="inline-flex items-center gap-1 min-w-0">
                 {idx > 0 && (
                   <ChevronRight
-                    className="w-4 h-4 text-slate-400 shrink-0"
+                    className="w-3.5 h-3.5 text-slate-400 shrink-0"
                     aria-hidden="true"
                   />
                 )}
                 {item.to && !isLast ? (
                   <Link
                     to={item.to}
-                    className="inline-flex items-center min-h-[36px] px-2 py-1 rounded-md text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors font-medium truncate max-w-[220px] sm:max-w-xs"
+                    className="inline-flex items-center min-h-[36px] px-1.5 py-1 rounded text-slate-600 hover:text-slate-900 hover:underline transition-colors font-medium truncate max-w-[200px] sm:max-w-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
                   >
                     {item.label}
                   </Link>
                 ) : (
                   <span
                     aria-current={isLast ? 'page' : undefined}
-                    className="inline-flex items-center min-h-[36px] px-2 py-1 font-semibold text-slate-900 truncate max-w-[260px] sm:max-w-md"
+                    className="inline-flex items-center min-h-[36px] px-1.5 py-1 font-semibold text-slate-900 truncate max-w-[240px] sm:max-w-md"
                   >
                     {item.label}
                   </span>
@@ -119,79 +85,67 @@ export function StepBreadcrumb({
         </ol>
       </nav>
 
-      {/* Optional 4-Stage Learning Flow Indicator */}
       {activeStage && (
-        <div className="pt-2.5 border-t border-slate-100 space-y-2.5">
-          <ol
-            aria-label="4-step learning journey"
-            className="grid grid-cols-2 lg:grid-cols-4 gap-2"
-          >
-            {LEARNING_STAGES.map((stage) => {
-              const Icon = stage.icon;
-              const isCurrent = stage.step === activeStage;
-              const isDone = stage.step < activeStage;
-              const href = getStageHref(stage.step);
+        <ol
+          aria-label="Course learning steps"
+          className="flex flex-wrap items-center gap-1.5 text-xs shrink-0"
+        >
+          {LEARNING_STAGES.map((stage, idx) => {
+            const isCurrent = stage.step === activeStage;
+            const isDone = stage.step < activeStage;
+            const href = getStageHref(stage.step);
 
-              const content = (
-                <div
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border text-left transition-colors min-h-[44px] ${
+            const inner = (
+              <span
+                className={`inline-flex items-center gap-1.5 min-h-[32px] px-2.5 py-1 rounded-md transition-colors whitespace-nowrap ${
+                  isCurrent
+                    ? 'bg-sky-50 text-sky-900 font-semibold border border-sky-200'
+                    : isDone
+                      ? 'text-emerald-800 hover:bg-emerald-50 font-medium'
+                      : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                <span
+                  className={`w-4 h-4 rounded-full text-[10px] font-mono tabular-nums font-bold inline-flex items-center justify-center shrink-0 ${
                     isCurrent
-                      ? 'bg-sky-50 border-sky-300 text-slate-900'
+                      ? 'bg-sky-700 text-white'
                       : isDone
-                        ? 'bg-emerald-50/60 border-emerald-200 text-slate-800 hover:bg-emerald-50'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100/80'
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-slate-200 text-slate-700'
                   }`}
+                  aria-hidden="true"
                 >
-                  <span
-                    className={`w-6 h-6 rounded-full text-xs font-mono-tabular font-bold flex items-center justify-center shrink-0 ${
-                      isCurrent
-                        ? 'bg-sky-700 text-white'
-                        : isDone
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-white border border-slate-300 text-slate-600'
-                    }`}
-                    aria-hidden="true"
-                  >
-                    {isDone ? <Check className="w-3.5 h-3.5" /> : stage.step}
+                  {isDone ? <Check className="w-2.5 h-2.5" /> : stage.step}
+                </span>
+                <span>{stage.label}</span>
+              </span>
+            );
+
+            return (
+              <li
+                key={stage.step}
+                aria-current={isCurrent ? 'step' : undefined}
+                className="inline-flex items-center gap-1.5"
+              >
+                {idx > 0 && (
+                  <span className="text-slate-300 hidden sm:inline" aria-hidden="true">
+                    /
                   </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-semibold truncate flex items-center gap-1.5">
-                      <Icon className="w-3.5 h-3.5 shrink-0 opacity-75" aria-hidden="true" />
-                      <span className="truncate">{stage.title}</span>
-                    </div>
-                    <div className="text-[11px] text-slate-500 truncate">
-                      {isCurrent
-                        ? 'Current step'
-                        : isDone
-                          ? 'Previous step'
-                          : stage.shortDesc}
-                    </div>
-                  </div>
-                </div>
-              );
-
-              return (
-                <li
-                  key={stage.step}
-                  aria-current={isCurrent ? 'step' : undefined}
-                  className="min-w-0"
-                >
-                  {href && !isCurrent ? (
-                    <Link to={href} className="block rounded-lg">
-                      {content}
-                    </Link>
-                  ) : (
-                    content
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-
-          {stageHint && (
-            <p className="text-xs text-slate-600 px-0.5">{stageHint}</p>
-          )}
-        </div>
+                )}
+                {href && !isCurrent ? (
+                  <Link
+                    to={href}
+                    className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+                  >
+                    {inner}
+                  </Link>
+                ) : (
+                  inner
+                )}
+              </li>
+            );
+          })}
+        </ol>
       )}
     </div>
   );

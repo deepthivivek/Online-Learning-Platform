@@ -1,16 +1,14 @@
 import { Course, Lesson } from '@/types/lms';
-import { CURRICULUM_GROUP_A } from './curriculumGroupA';
-import { CURRICULUM_GROUP_B } from './curriculumGroupB';
-import { CURRICULUM_GROUP_C } from './curriculumGroupC';
+import { ALL_RAW_COURSES } from './catalog';
 import { normalizeCourse } from './videoCatalog';
 
-const RAW_COURSES: Course[] = [
-  ...CURRICULUM_GROUP_A,
-  ...CURRICULUM_GROUP_B,
-  ...CURRICULUM_GROUP_C,
-];
-
-export const COURSES: Course[] = RAW_COURSES.map(normalizeCourse);
+/**
+ * Every raw career roadmap passes through `normalizeCourse`, which guarantees:
+ * - Lesson durations >= 300s, valid https video URLs, 4 key takeaways, and >= 8 transcript segments
+ * - Quiz time limits >= 60s, passingScorePercent clamped to 1–100, course rating clamped to 0–5
+ * - `durationMinutes` recomputed from the sum of normalized lesson durations
+ */
+export const COURSES: Course[] = ALL_RAW_COURSES.map(normalizeCourse);
 
 export const CURRICULUM_STATS = {
   schemaVersion: 'v4.0-full-roadmaps',
