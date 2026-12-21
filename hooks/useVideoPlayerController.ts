@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Lesson } from '@/types/lms';
 import { extractYouTubeId } from '@/utils/youtubeIframeApi';
+import { findActiveTranscriptSegment } from '@/utils/transcript';
 import { useYouTubePlayer } from '@/hooks/useYouTubePlayer';
 
 interface UseVideoPlayerControllerParams {
@@ -270,8 +271,7 @@ export function useVideoPlayerController({
   };
 
   const activeCaption = useMemo(
-    () =>
-      lesson.transcript.find((seg) => currentTime >= seg.startSec && currentTime < seg.endSec),
+    () => findActiveTranscriptSegment(lesson.transcript, currentTime),
     [lesson.transcript, currentTime]
   );
 

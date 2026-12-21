@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { Check, CheckCircle2, ChevronDown, ChevronUp, ClipboardCheck, Copy } from 'lucide-react';
 import { Lesson } from '@/types/lms';
 import { formatTimecode } from '@/utils/format';
+import { copyTextSafely } from '@/utils/transcript';
 
 type LessonWithModule = Lesson & { moduleId: string; moduleTitle: string };
 
@@ -38,26 +39,15 @@ export function LessonStudyGuide({
   }, []);
 
   const handleCopySnippet = async (code: string, idx: number) => {
-    try {
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        await navigator.clipboard.writeText(code);
-      } else {
-        const ta = document.createElement('textarea');
-        ta.value = code;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-      }
-      setCopiedSnippetIdx(idx);
-      onAnnounce('Code example copied to clipboard.');
-      if (copyResetTimerRef.current) window.clearTimeout(copyResetTimerRef.current);
-      copyResetTimerRef.current = window.setTimeout(() => setCopiedSnippetIdx(null), 1800);
-    } catch {
-      // Ignore clipboard failures in restricted contexts
+    const ok = await copyTextSafely(code);
+    if (!ok) {
+      onAnnounce('Could not copy code automatically.');
+      return;
     }
+    setCopiedSnippetIdx(idx);
+    onAnnounce('Code example copied to clipboard.');
+    if (copyResetTimerRef.current !== null) window.clearTimeout(copyResetTimerRef.current);
+    copyResetTimerRef.current = window.setTimeout(() => setCopiedSnippetIdx(null), 1800);
   };
 
   return (

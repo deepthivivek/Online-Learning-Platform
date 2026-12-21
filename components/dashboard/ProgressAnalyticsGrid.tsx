@@ -31,7 +31,7 @@ function OverallRing({ percent }: { percent: number }) {
       aria-label={`Overall completion: ${safePercent}%`}
       className="flex flex-col items-center text-center gap-2 shrink-0"
     >
-      <div className="relative" style={{ width: size, height: size }}>
+      <div className="relative w-[108px] h-[108px]">
         <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
           <circle
             cx={size / 2}
@@ -139,7 +139,7 @@ export function ProgressAnalyticsGrid({
         </div>
 
         <div className="space-y-2.5">
-          <div className="grid grid-cols-7 gap-2" role="grid" aria-label="35 day activity grid">
+          <ul className="grid grid-cols-7 gap-2" aria-label="35 day activity calendar">
             {streak.last35Days.map((day) => {
               let cellBg = 'bg-slate-100 border-slate-200';
               if (day.count === 1) cellBg = 'bg-emerald-200 border-emerald-300';
@@ -147,18 +147,19 @@ export function ProgressAnalyticsGrid({
               else if (day.count >= 3) cellBg = 'bg-emerald-600 border-emerald-700';
 
               return (
-                <div
+                <li
                   key={day.dateKey}
-                  role="gridcell"
                   title={`${day.label}: ${day.count} study ${
                     day.count === 1 ? 'activity' : 'activities'
                   }`}
-                  aria-label={`${day.label}: ${day.count} activities`}
+                  aria-label={`${day.label}: ${day.count} ${
+                    day.count === 1 ? 'activity' : 'activities'
+                  }`}
                   className={`aspect-square rounded-md border transition-colors ${cellBg}`}
                 />
               );
             })}
-          </div>
+          </ul>
 
           <div className="flex items-center justify-between text-[11px] text-slate-500">
             <span>5 weeks ago</span>

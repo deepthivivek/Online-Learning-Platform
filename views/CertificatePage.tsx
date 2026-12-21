@@ -109,14 +109,14 @@ export function CertificatePage() {
             {!allTopicsDone ? (
               <Link
                 to={`/learn/${course.id}/${progress.resumeLessonId}`}
-                className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center px-5 py-2.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors"
+                className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center px-5 py-2.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
               >
                 Continue Next Lesson
               </Link>
             ) : firstQuizId ? (
               <Link
                 to={`/quiz/${course.id}/${firstQuizId}`}
-                className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center px-5 py-2.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors"
+                className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center px-5 py-2.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
               >
                 Take Quiz
               </Link>
@@ -170,7 +170,7 @@ export function CertificatePage() {
               value={recipientName}
               onChange={(e) => setLearnerName(e.target.value)}
               placeholder="Enter recipient name"
-              className="h-10 px-3 rounded-lg border border-slate-300 bg-slate-50 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-600/20 focus:border-sky-600 w-52"
+              className="h-10 px-3 rounded-lg border border-slate-300 bg-slate-50 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-600/20 focus:border-sky-600 w-full sm:w-52 min-w-0"
             />
           </div>
 
@@ -186,7 +186,7 @@ export function CertificatePage() {
       </div>
 
       <div className="print:w-full print:m-0 print:p-0">
-        <div className="relative bg-white border border-slate-300 rounded-xl shadow-sm p-6 sm:p-10 aspect-[1.414/1] w-full flex flex-col justify-between overflow-hidden print:shadow-none print:border-0 print:rounded-none print:w-screen print:h-screen">
+        <div className="relative bg-white border border-slate-300 rounded-xl shadow-sm p-5 sm:p-10 min-h-[320px] sm:aspect-[1.414/1] w-full flex flex-col justify-between overflow-hidden print:shadow-none print:border-0 print:rounded-none print:aspect-auto print:w-screen print:h-screen">
           <div className="pointer-events-none absolute inset-4 border-2 border-slate-800" />
           <div className="pointer-events-none absolute inset-6 border border-amber-600/70" />
 
@@ -233,7 +233,7 @@ export function CertificatePage() {
             </div>
           </div>
 
-          <div className="relative z-10 pb-6 px-6 sm:px-12 grid grid-cols-3 gap-4 items-end text-left">
+          <div className="relative z-10 pb-6 px-4 sm:px-12 grid grid-cols-1 sm:grid-cols-3 gap-4 items-end text-center sm:text-left">
             <div className="space-y-1">
               <div className="text-xs sm:text-sm font-semibold text-slate-900">
                 {completionDate}
@@ -252,7 +252,7 @@ export function CertificatePage() {
               </div>
             </div>
 
-            <div className="text-right space-y-1">
+            <div className="text-center sm:text-right space-y-1">
               <div className="font-display italic text-base sm:text-lg font-semibold text-slate-900">
                 {course.instructor.name}
               </div>

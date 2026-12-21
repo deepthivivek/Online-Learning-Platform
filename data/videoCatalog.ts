@@ -121,17 +121,19 @@ function normalizeTranscriptSegments(
     : [];
 
   if (valid.length >= 8) {
-    return valid.map((seg, idx) => {
-      const startSec = Number.isFinite(seg.startSec) && seg.startSec >= 0 ? seg.startSec : idx * 30;
-      const endSec =
-        Number.isFinite(seg.endSec) && seg.endSec > startSec ? seg.endSec : startSec + 30;
-      return {
-        id: seg.id || `seg-${idx + 1}`,
-        startSec,
-        endSec,
-        text: seg.text.trim(),
-      };
-    });
+    return valid
+      .map((seg, idx) => {
+        const startSec = Number.isFinite(seg.startSec) && seg.startSec >= 0 ? seg.startSec : idx * 30;
+        const endSec =
+          Number.isFinite(seg.endSec) && seg.endSec > startSec ? seg.endSec : startSec + 30;
+        return {
+          id: seg.id || `seg-${idx + 1}`,
+          startSec,
+          endSec,
+          text: seg.text.trim(),
+        };
+      })
+      .sort((a, b) => a.startSec - b.startSec);
   }
 
   const fallbackLines = [

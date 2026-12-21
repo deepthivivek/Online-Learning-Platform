@@ -19,8 +19,9 @@ import { NotFoundCard } from '@/components/NotFoundCard';
 import { LessonStudyGuide } from '@/components/lesson/LessonStudyGuide';
 import { LessonTranscriptPanel } from '@/components/lesson/LessonTranscriptPanel';
 import { LessonNotesPanel } from '@/components/lesson/LessonNotesPanel';
-import { Course, Lesson } from '@/types/lms';
+import { Course, Lesson, TranscriptSegment } from '@/types/lms';
 import { formatTimecode } from '@/utils/format';
+import { findActiveTranscriptSegment } from '@/utils/transcript';
 
 type LessonWithModule = Lesson & { moduleId: string; moduleTitle: string };
 type LessonSideTab = 'transcript' | 'notes';
@@ -80,12 +81,10 @@ function LessonPlayerInner({
     [course.id, lesson.id, setVideoPosition]
   );
 
-  const activeSegmentId = useMemo(() => {
-    const match = lesson.transcript.find(
-      (seg) => liveTimeSec >= seg.startSec && liveTimeSec < seg.endSec
-    );
-    return match?.id ?? null;
-  }, [lesson.transcript, liveTimeSec]);
+  const activeSegmentId = useMemo(
+    () => findActiveTranscriptSegment(lesson.transcript, liveTimeSec)?.id ?? null,
+    [lesson.transcript, liveTimeSec]
+  );
 
   const completed = isLessonCompleted(course.id, lesson.id);
   const notes = getNotesForLesson(course.id, lesson.id);
@@ -99,6 +98,14 @@ function LessonPlayerInner({
     setNoteInput('');
     setActiveTab('notes');
   };
+
+  const handleSaveTranscriptNote = useCallback(
+    (segment: TranscriptSegment) => {
+      addNote(course.id, lesson.id, segment.startSec, segment.text);
+      setLiveAnnouncement(`Saved transcript line at ${formatTimecode(segment.startSec)} to notes.`);
+    },
+    [addNote, course.id, lesson.id]
+  );
 
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
@@ -294,9 +301,12 @@ function LessonPlayerInner({
 
           {activeTab === 'transcript' ? (
             <LessonTranscriptPanel
+              lessonTitle={lesson.title}
               transcript={lesson.transcript}
               activeSegmentId={activeSegmentId}
               onSeekTo={(seconds) => playerRef.current?.seekTo(seconds, true)}
+              onSaveToNotes={handleSaveTranscriptNote}
+              onAnnounce={setLiveAnnouncement}
             />
           ) : (
             <LessonNotesPanel

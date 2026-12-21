@@ -31,8 +31,12 @@ export function LearnerAccountMenu({
 }: LearnerAccountMenuProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuItemRefs = useRef<(HTMLElement | null)[]>([]);
 
   useEffect(() => {
+    if (isOpen) {
+      window.requestAnimationFrame(() => menuItemRefs.current[0]?.focus());
+    }
     const handleOutside = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         onClose();
@@ -51,6 +55,24 @@ export function LearnerAccountMenu({
       window.removeEventListener('keydown', handleKey);
     };
   }, [isOpen, onClose]);
+
+  const handleMenuItemKeyDown = (e: React.KeyboardEvent<HTMLElement>, idx: number) => {
+    const items = menuItemRefs.current.filter((el): el is HTMLElement => el !== null);
+    if (items.length === 0) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      items[(idx + 1) % items.length]?.focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      items[(idx - 1 + items.length) % items.length]?.focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      items[0]?.focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      items[items.length - 1]?.focus();
+    }
+  };
 
   if (!profile.isSignedIn) {
     return (
@@ -114,8 +136,12 @@ export function LearnerAccountMenu({
           </div>
 
           <Link
+            ref={(el) => {
+              menuItemRefs.current[0] = el;
+            }}
             to="/login"
             role="menuitem"
+            onKeyDown={(e) => handleMenuItemKeyDown(e, 0)}
             onClick={onClose}
             className="flex items-center gap-2.5 min-h-[40px] px-3 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
           >
@@ -124,8 +150,12 @@ export function LearnerAccountMenu({
           </Link>
 
           <button
+            ref={(el) => {
+              menuItemRefs.current[1] = el;
+            }}
             type="button"
             role="menuitem"
+            onKeyDown={(e) => handleMenuItemKeyDown(e, 1)}
             onClick={onSignOut}
             className="w-full flex items-center gap-2.5 min-h-[40px] px-3 py-2 rounded-lg text-xs font-medium text-rose-700 hover:bg-rose-50 transition-colors text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
           >

@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, CheckCircle2, Copy, Play, Trash2 } from 'lucide-react';
 import { Lesson, TimestampedNote } from '@/types/lms';
 import { formatTimecode } from '@/utils/format';
+import { copyTextSafely } from '@/utils/transcript';
 
 export interface CoursePersonalNoteItem extends TimestampedNote {
   lessonTitle: string;
@@ -32,28 +33,27 @@ export function CourseNotesPanel({
   onDeleteNote,
 }: CourseNotesPanelProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [liveNotice, setLiveNotice] = useState('');
   const copyTimerRef = useRef<number | null>(null);
 
-  const handleCopySnippet = async (code: string, key: string) => {
-    try {
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        await navigator.clipboard.writeText(code);
-      } else {
-        const ta = document.createElement('textarea');
-        ta.value = code;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
       }
-      setCopiedKey(key);
-      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = window.setTimeout(() => setCopiedKey(null), 1800);
-    } catch {
-      // Ignore clipboard failures in restricted previews
+    };
+  }, []);
+
+  const handleCopySnippet = async (code: string, key: string) => {
+    const ok = await copyTextSafely(code);
+    if (!ok) {
+      setLiveNotice('Could not copy code automatically.');
+      return;
     }
+    setCopiedKey(key);
+    setLiveNotice('Code example copied to clipboard.');
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => setCopiedKey(null), 1800);
   };
 
   return (
@@ -63,6 +63,9 @@ export function CourseNotesPanel({
       aria-labelledby="tab-course-notes"
       className="space-y-6"
     >
+      <div role="status" aria-live="polite" className="sr-only">
+        {liveNotice}
+      </div>
       <div>
         <h2 className="font-display text-lg sm:text-xl font-bold text-slate-900">
           Study Notes &amp; Saved Timestamps
@@ -187,7 +190,8 @@ export function CourseNotesPanel({
                           <button
                             type="button"
                             onClick={() => handleCopySnippet(concept.codeSnippet!, snippetKey)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-100 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-sky-500"
+                            aria-label={`Copy code example for ${concept.heading}`}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-100 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-sky-400"
                           >
                             {copiedKey === snippetKey ? (
                               <>

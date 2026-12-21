@@ -78,7 +78,7 @@ export function CourseVideosPanel({
                 onClick={() => onToggleModule(mod.id)}
                 aria-expanded={isOpen}
                 aria-controls={`module-panel-${mod.id}`}
-                className="w-full min-h-[56px] px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-slate-50/70 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-sky-600"
+                className="w-full min-h-[56px] px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-slate-50/70 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-600"
               >
                 <div className="space-y-0.5 min-w-0">
                   <h3 className="font-display text-base font-semibold text-slate-900">
